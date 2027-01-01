@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 01 commit (`c2da29d` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 02 commit (`a088903` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 02 complete — awaiting user go-ahead for Stage 03.
+- **Active stage:** Stage 03 complete — awaiting user go-ahead for Stage 04.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -31,7 +31,7 @@
 |---|---|---|---|
 | **01** | Repository reconnaissance and implementation contract | **PASS** | `ARCHITECTURE.md` and `IMPLEMENTATION_STATUS.md` written; full tree & runtime audit completed; git untouched. |
 | **02** | Project scaffold and reproducible environments | **PASS** | `backend/` (`uv.lock`, FastAPI `/health`, pytest, Ruff, Hypothesis) & `frontend/` (`package-lock.json`, React/TS/Vite, ESLint, Prettier, Vitest, RTL, Playwright config) verified; clean lockfile installs, lint, format, tests, build, and live smoke checks passed. |
-| **03** | Domain model and API contracts | Pending | — |
+| **03** | Domain model and API contracts | **PASS** | Strict immutable Pydantic v2 schemas (`enums`, `source`, `claims`, `decisions`, `review`), `docs/api-contract.md`, and 29 passing pytest/Hypothesis contract tests verified; Ruff clean and JSON/OpenAPI schemas valid. |
 | **04** | Backend API shell, request lifecycle and privacy boundary | Pending | — |
 | **05** | NLP preprocessing and source index | Pending | — |
 | **06** | Candidate requirement extraction | Pending | — |
@@ -44,6 +44,33 @@
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 03 Completion Report
+
+- **Stage and scope:** Stage 03 — Strict domain models, shared enums, Unicode code-point offset contracts, `Decimal` numeric/monetary rules, error envelope, `docs/api-contract.md`, and contract tests. No NLP, inference, API endpoint wiring, or fake outputs added.
+- **Changed files:**
+  - `backend/app/schemas/__init__.py` (created) — Public re-exports for all contract models and enums.
+  - `backend/app/schemas/enums.py` (created) — 16 strict `StrEnum` types covering confirmation status, decision state, modality, phase, quantity operator, owner, polarity, condition type, processing status, route used, conflict type/status, editor type, item confirmation, warning codes, and error codes.
+  - `backend/app/schemas/source.py` (created) — `ContractBase`, `SafeId`, `LanguageTag`, `MaskingSpan`, `SourceRecord`, `EvidenceSpan` (with Unicode offset & `matches_source()` validation), and non-overlapping span check.
+  - `backend/app/schemas/claims.py` (created) — `QuantityValue` (strict `Decimal`, rejects `bool`/`float`/`NaN`/`Infinity`, range checks), `ConditionClause`, `RequirementClaim`, `ClaimAssessment` (separates `extraction_confidence` from `confirmation_status`), and `ConflictRecord`.
+  - `backend/app/schemas/decisions.py` (created) — `DecisionRecord`, `DeliverableItem`, `ClarificationQuestion`, and `ReviewEdit` (enforces `not_client_confirmed` for `freelancer_edit`).
+  - `backend/app/schemas/review.py` (created) — `ReviewRequest`, `BriefSectionItem`, `BriefSections`, `ProcessingWarning`, `ProcessingMetrics`, `ReviewResponse` (cross-record referential integrity, revision match, confirmed evidence coverage, deliverable owner/phase/polarity gating, max 3 immediate questions), `ErrorFieldDetail`, and `ErrorResponse`.
+  - `backend/tests/test_contracts.py` (created) — 28 contract & Hypothesis property tests (plus 1 existing health test = 29 total).
+  - `docs/api-contract.md` (created) — Concise `v1` contract reference.
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 03 completion.
+- **Dependencies:** None added (reused Pydantic `2.14.4`, pytest `9.2.0`, Hypothesis `6.179.0`, Ruff `0.17.8`).
+- **Validation commands & results:**
+  - `uv run ruff format . && uv run ruff check . && uv run ruff format --check .` (PASS — 11 files already formatted, 0 lint issues).
+  - `uv run python -m pytest -q` (PASS — 29 passed, 1 existing Starlette `httpx` deprecation warning).
+  - JSON/OpenAPI schema smoke check (PASS — `ReviewRequest`: 1,591 B, `ReviewResponse`: 21,070 B, `ErrorResponse`: 1,428 B, OpenAPI paths: `['/health']`).
+- **Manual checks:** Verified strict rejection of extra fields, malformed IDs, naive timestamps, overlapping masking spans, wrong Unicode offsets, `bool`/`float`/`NaN`/`Infinity` quantities, `confirmed` without `verifier_passed=True`, freelancer edits claiming `client_confirmed`, client-owned deliverables, stale revision spans, and >3 immediate questions. Verified exact `Decimal` and full `ReviewResponse` JSON round-trips.
+- **Known limitations / notes:**
+  - `POST /api/v1/reviews` endpoint is intentionally deferred to Stage 04.
+  - Existing `StarletteDeprecationWarning` regarding `httpx` vs `httpx2` remains unchanged.
+  - Git repository intentionally left untouched (no staging, commit, or push).
+- **Gate decision:** **PASS**.
 
 ---
 
