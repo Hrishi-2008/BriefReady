@@ -1184,6 +1184,19 @@ a {
   gap: 0.45rem;
 }
 
+.copy-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.copy-feedback {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ok);
+}
+
 .copy-fallback {
   width: min(24rem, 100%);
   background: var(--sheet);

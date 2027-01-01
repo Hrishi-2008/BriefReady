@@ -118,9 +118,10 @@ def test_constraints_exceptions_and_future_items_placed_correctly() -> None:
     )
     assert not any("analytics" in d.label.lower() for d in resp.deliverables)
 
-    # Budget constraint text is retained verbatim in confirmed scope or deliverables.
-    combined_scope = " ".join(i.text for i in resp.brief.confirmed_scope)
-    assert "INR 50,000" in combined_scope
+    # Budget constraint belongs in Constraints (per Correction Spec D8), never deliverables.
+    combined_constraints = " ".join(i.text for i in resp.brief.constraints)
+    assert "INR 50,000" in combined_constraints
+    assert not any("50,000" in d.label for d in resp.deliverables)
 
     # Every deliverable points to a confirmed builder-owned claim.
     claim_map = {c.claim_id: c for c in resp.claims}

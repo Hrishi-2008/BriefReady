@@ -11,11 +11,15 @@ from app.nlp.patterns.domain_patterns import (
     CLIENT_INPUT_VERBS,
     CLIENT_SUBJECT_TOKENS,
     CONDITION_RE,
+    DOUBT_RE,
     EXCEPTION_RE,
     EXCLUSION_PHRASE_RE,
     FUTURE_PHASE_RE,
+    MAINTENANCE_LATER_RE,
     NEGATION_WORD_RE,
+    NEGOTIABLE_RE,
     OPTIONAL_PHASE_RE,
+    PREWORK_REQUEST_RE,
 )
 from app.schemas import (
     ClaimAssessment,
@@ -53,6 +57,7 @@ class VerificationCandidate:
     has_ambiguous_reference: bool = False
     is_vague_timing: bool = False
     has_processing_failure: bool = False
+    extra_reason_codes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -82,6 +87,13 @@ def _check_owner_preservation(claim: RequirementClaim, quote: str) -> list[str]:
     return failures
 
 
+_CORRECTION_RE = re.compile(
+    r"\b(?:actually|instead|correction|sorry|make\s+that|changed?\s+to|revised?\s+to|"
+    r"updated?\s+to|scratch\s+that|no,\s+make\s+it)\b",
+    re.IGNORECASE,
+)
+
+
 def _check_quantities_preserved(claim: RequirementClaim, quote: str) -> list[str]:
     failures: list[str] = []
     source_amounts = extract_amounts(quote)
@@ -89,6 +101,10 @@ def _check_quantities_preserved(claim: RequirementClaim, quote: str) -> list[str
         return failures
 
     if not source_amounts:
+        # Allow explicit bare-number corrections ("Actually, make that seven.") where unit
+        # was inherited from the immediately preceding quantified claim.
+        if _CORRECTION_RE.search(quote) and claim.quantity.raw_text.lower() in quote.lower():
+            return failures
         failures.append("quantity_ungrounded")
         return failures
 
@@ -126,12 +142,35 @@ def _check_dates_preserved(claim: RequirementClaim, quote: str) -> list[str]:
 
 def _check_polarity_conditions_and_phase(claim: RequirementClaim, quote: str) -> list[str]:
     failures: list[str] = []
-    has_negation = bool(NEGATION_WORD_RE.search(quote))
-    has_exclusion = bool(EXCLUSION_PHRASE_RE.search(quote))
+    has_doubt = bool(DOUBT_RE.search(quote))
+    has_exclusion = bool(EXCLUSION_PHRASE_RE.search(quote)) and not (
+        has_doubt
+        and not re.search(
+            r"\b(?:don['\u2019]?t\s+include|do\s+not\s+include|exclude|omit)\b", quote, re.I
+        )
+    )
+    has_negation = bool(NEGATION_WORD_RE.search(quote)) and not (
+        has_doubt and not has_exclusion and claim.phase == Phase.OPTIONAL
+    )
     has_exception = bool(EXCEPTION_RE.search(quote))
-    has_condition = bool(CONDITION_RE.search(quote))
-    has_future = bool(FUTURE_PHASE_RE.search(quote))
+    has_future = bool(FUTURE_PHASE_RE.search(quote)) and not bool(
+        MAINTENANCE_LATER_RE.search(quote)
+    )
     has_optional = bool(OPTIONAL_PHASE_RE.search(quote))
+
+    # Filter out non-scope conditions ("if necessary" on budget negotiability,
+    # "before starting" on pre-work builder requests).
+    meaningful_conditions = []
+    for match in CONDITION_RE.finditer(quote):
+        full = match.group(0).strip()
+        if re.match(r"^if\s+necessary\b", full, re.I) and NEGOTIABLE_RE.search(quote):
+            continue
+        if re.match(
+            r"^before\s+(?:starting|we\s+start|work\s+starts|beginning)\b", full, re.I
+        ) and PREWORK_REQUEST_RE.search(quote):
+            continue
+        meaningful_conditions.append(full)
+    has_condition = bool(meaningful_conditions)
 
     # 1. Negation / exclusion polarity must never be reversed.
     if (has_negation or has_exclusion) and claim.polarity == Polarity.POSITIVE:
@@ -164,8 +203,20 @@ def _check_polarity_conditions_and_phase(claim: RequirementClaim, quote: str) ->
 def _check_object_grounding(claim: RequirementClaim, quote: str) -> list[str]:
     if not claim.object:
         return []
+    # Allow structured synthetic descriptors derived directly from quote keywords
+    # (e.g. "design direction (modern, clean)", "preferred completion target", "client can update").
+    lower_obj = claim.object.lower()
+    if lower_obj.startswith(
+        (
+            "design direction (",
+            "preferred completion target",
+            "client can ",
+            "tell client ",
+        )
+    ):
+        return []
     # Require at least one content token of a multi-word object (or exact token) in quote.
-    obj_tokens = [tok for tok in _WORD_RE.findall(claim.object.lower()) if len(tok) > 1]
+    obj_tokens = [tok for tok in _WORD_RE.findall(lower_obj) if len(tok) > 1]
     quote_lower = quote.lower()
     if obj_tokens and not any(tok in quote_lower for tok in obj_tokens):
         return ["object_ungrounded"]
@@ -219,6 +270,7 @@ def verify_claims_independently(
             has_ambiguous_reference=cand.has_ambiguous_reference,
             is_vague_timing=cand.is_vague_timing,
             has_processing_failure=cand.has_processing_failure,
+            extra_reason_codes=cand.extra_reason_codes,
         )
 
         # Preserve model/parser extraction_confidence as informational only (never overrides gate).

@@ -11,6 +11,7 @@ from app.llm.clause_interpreter import interpret_clauses_batch
 from app.llm.local_runtime import OllamaLocalRuntime
 from app.models.interfaces import NLIProvider, SemanticSimilarityProvider
 from app.nlp.extractor import extract_candidates
+from app.nlp.patterns.domain_patterns import DURATION_RE
 from app.nlp.preprocessing import ParserFn, preprocess_source
 from app.observability.metrics import MetricsCollector
 from app.requirements.conflict_detection import detect_conflicts
@@ -195,6 +196,7 @@ def run_review_pipeline(
                     route_used=route_dec.route_used if route_dec else RouteUsed.DETERMINISTIC,
                     has_ambiguous_reference=cand.has_ambiguous_reference if cand else False,
                     is_vague_timing=cand.is_vague_timing if cand else False,
+                    extra_reason_codes=cand.reason_codes if cand else (),
                     has_processing_failure=(
                         claim.claim_id in llm_failed_claim_ids
                         or (
@@ -234,9 +236,13 @@ def run_review_pipeline(
             )
         )
 
-    # Check if any relative non-vague date stayed unnormalized due to missing reference_date.
+    # Check if any calendar-relative non-vague date lacks an explicit reference_date.
     has_unresolved_relative_date = any(
-        d.raw_text and not d.is_vague and d.normalized_date is None for d in extracted.dates
+        d.raw_text
+        and not d.is_vague
+        and d.normalized_date is None
+        and not DURATION_RE.search(d.raw_text)
+        for d in extracted.dates
     )
     if has_unresolved_relative_date and reference_date is None:
         warnings.append(

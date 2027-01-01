@@ -10,6 +10,7 @@ import dateparser
 from app.nlp.patterns.domain_patterns import (
     CURRENCY_SYMBOL_MAP,
     DATE_PHRASE_RE,
+    DURATION_RE,
     QUANTITY_UNITS,
     VAGUE_TIMING_RE,
     WORD_NUMBER_PATTERN,
@@ -43,6 +44,7 @@ _CURRENCY_SINGLE_RE = re.compile(
 )
 
 _UNIT_RANGE_RE = re.compile(
+    rf"(?:(?P<op>approx(?:imately)?|about|around|roughly|~)\s+)?"
     rf"(?P<v1>{_NUM_STR})\s*(?:to|-|\u2013|\u2014)\s*(?P<v2>{_NUM_STR})\s+(?P<unit>{_UNIT_STR})\b",
     re.IGNORECASE,
 )
@@ -275,7 +277,9 @@ def extract_dates(
             )
         )
 
-    for match in VAGUE_TIMING_RE.finditer(text):
+    # Relative durations ("within 3 weeks", "ideally within 10 days") are stated targets
+    # without inventing a calendar date, and take precedence over vague words like "ASAP".
+    for match in DURATION_RE.finditer(text):
         span = (match.start(), match.end())
         if _overlaps(span, occupied):
             continue
@@ -285,12 +289,32 @@ def extract_dates(
             ExtractedDate(
                 raw_text=raw,
                 normalized_date=None,
-                is_vague=True,
+                is_vague=False,
                 start_char=offset_base + span[0],
                 end_char=offset_base + span[1],
                 exact_quote=raw,
             )
         )
+
+    has_concrete_timing = any(not item.is_vague for item in results)
+
+    if not has_concrete_timing:
+        for match in VAGUE_TIMING_RE.finditer(text):
+            span = (match.start(), match.end())
+            if _overlaps(span, occupied):
+                continue
+            raw = match.group(0)
+            occupied.append(span)
+            results.append(
+                ExtractedDate(
+                    raw_text=raw,
+                    normalized_date=None,
+                    is_vague=True,
+                    start_char=offset_base + span[0],
+                    end_char=offset_base + span[1],
+                    exact_quote=raw,
+                )
+            )
 
     results.sort(key=lambda item: item.start_char)
     return tuple(results)

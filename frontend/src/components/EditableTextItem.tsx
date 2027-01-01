@@ -11,6 +11,7 @@ interface EditableTextItemProps {
   quotes: string[];
   evidenceSpanIds: string[];
   constraints?: string[];
+  builderNote?: string | null;
   multiline?: boolean;
   onChange: (nextValue: string) => void;
   onHighlight: (spanIds: string[]) => void;
@@ -25,6 +26,7 @@ export function EditableTextItem({
   quotes,
   evidenceSpanIds,
   constraints = [],
+  builderNote = null,
   multiline = false,
   onChange,
   onHighlight,
@@ -73,6 +75,13 @@ export function EditableTextItem({
               {constraint}
             </span>
           ))}
+        </div>
+      )}
+
+      {builderNote && (
+        <div className="constraint-row" aria-label="Builder note">
+          <span className="mono-label">Builder note</span>
+          <span className="constraint-chip">{builderNote}</span>
         </div>
       )}
 

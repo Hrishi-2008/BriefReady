@@ -9,9 +9,13 @@ import type {
 
 export type BriefSectionKey =
   | 'confirmed_scope'
+  | 'constraints'
   | 'assumptions_for_review'
   | 'client_responsibilities'
   | 'exclusions'
+  | 'unclear'
+  | 'missing'
+  | 'before_work_starts'
   | 'open_decisions';
 
 export interface EditableBriefItem {
@@ -23,6 +27,7 @@ export interface EditableBriefItem {
   confirmationStatus: ItemConfirmation;
   evidenceSpanIds: string[];
   originalQuotes: string[];
+  builderNote?: string | null;
 }
 
 export interface EditableDeliverable {
@@ -37,6 +42,17 @@ export interface EditableDeliverable {
   confirmationStatus: ItemConfirmation;
 }
 
+export interface EditableQuestion {
+  questionId: string;
+  text: string;
+  originalText: string;
+  priorityScore: number;
+  isBlockingConflict: boolean;
+  surfaceImmediately: boolean;
+  origin: EditorType;
+  confirmationStatus: ItemConfirmation;
+}
+
 export interface WorkingCopy {
   overview: string;
   overviewOriginal: string;
@@ -44,6 +60,7 @@ export interface WorkingCopy {
   overviewConfirmation: ItemConfirmation;
   sections: Record<BriefSectionKey, EditableBriefItem[]>;
   deliverables: EditableDeliverable[];
+  questions: EditableQuestion[];
 }
 
 export interface ReviewState {
@@ -81,6 +98,7 @@ export type ReviewAction =
   | { type: 'EDIT_OVERVIEW'; value: string }
   | { type: 'EDIT_BRIEF_ITEM'; section: BriefSectionKey; itemId: string; value: string }
   | { type: 'EDIT_DELIVERABLE'; deliverableId: string; value: string }
+  | { type: 'EDIT_QUESTION'; questionId: string; value: string }
   | { type: 'UNDO' }
   | { type: 'REDO' }
   | { type: 'SET_HIGHLIGHT_SPANS'; spanIds: string[] }
@@ -136,11 +154,20 @@ function mapBriefItems(
       item.confirmation_status === 'confirmed' ? 'client_confirmed' : 'not_client_confirmed',
     evidenceSpanIds: [...item.evidence_span_ids],
     originalQuotes: quotesForSpans(item.evidence_span_ids, spanMap),
+    builderNote: item.builder_note ?? null,
   }));
 }
 
 export function buildWorkingCopyFromResponse(response: ReviewResponse): WorkingCopy {
   const spanMap = new Map(response.evidence_spans.map((span) => [span.span_id, span]));
+  const unclearRaw =
+    response.brief.unclear && response.brief.unclear.length > 0
+      ? response.brief.unclear
+      : response.brief.open_decisions.filter((item) => item.confirmation_status === 'unclear');
+  const missingRaw =
+    response.brief.missing && response.brief.missing.length > 0
+      ? response.brief.missing
+      : response.brief.open_decisions.filter((item) => item.confirmation_status === 'missing');
   return {
     overview: response.brief.project_overview,
     overviewOriginal: response.brief.project_overview,
@@ -149,9 +176,13 @@ export function buildWorkingCopyFromResponse(response: ReviewResponse): WorkingC
       response.brief.confirmed_scope.length > 0 ? 'client_confirmed' : 'not_client_confirmed',
     sections: {
       confirmed_scope: mapBriefItems(response.brief.confirmed_scope, spanMap),
+      constraints: mapBriefItems(response.brief.constraints ?? [], spanMap),
       assumptions_for_review: mapBriefItems(response.brief.assumptions_for_review, spanMap),
       client_responsibilities: mapBriefItems(response.brief.client_responsibilities, spanMap),
       exclusions: mapBriefItems(response.brief.exclusions, spanMap),
+      unclear: mapBriefItems(unclearRaw, spanMap),
+      missing: mapBriefItems(missingRaw, spanMap),
+      before_work_starts: mapBriefItems(response.brief.before_work_starts ?? [], spanMap),
       open_decisions: mapBriefItems(response.brief.open_decisions, spanMap),
     },
     deliverables: response.deliverables.map((item) => ({
@@ -164,6 +195,16 @@ export function buildWorkingCopyFromResponse(response: ReviewResponse): WorkingC
       originalQuotes: quotesForSpans(item.evidence_span_ids, spanMap),
       origin: 'system',
       confirmationStatus: item.confirmation_status,
+    })),
+    questions: response.questions.map((q) => ({
+      questionId: q.question_id,
+      text: q.text,
+      originalText: q.text,
+      priorityScore: q.priority_score,
+      isBlockingConflict: q.is_blocking_conflict,
+      surfaceImmediately: q.surface_immediately,
+      origin: 'system',
+      confirmationStatus: 'not_client_confirmed',
     })),
   };
 }
@@ -330,6 +371,32 @@ export function reviewReducer(state: ReviewState, action: ReviewAction): ReviewS
       return pushHistory(state, {
         ...state.workingCopy,
         deliverables: nextDeliverables,
+      });
+    }
+
+    case 'EDIT_QUESTION': {
+      if (!state.workingCopy) {
+        return state;
+      }
+      let changed = false;
+      const nextQuestions = state.workingCopy.questions.map((q) => {
+        if (q.questionId !== action.questionId || q.text === action.value) {
+          return q;
+        }
+        changed = true;
+        return {
+          ...q,
+          text: action.value,
+          origin: 'freelancer_edit' as const,
+          confirmationStatus: 'not_client_confirmed' as const,
+        };
+      });
+      if (!changed) {
+        return state;
+      }
+      return pushHistory(state, {
+        ...state.workingCopy,
+        questions: nextQuestions,
       });
     }
 

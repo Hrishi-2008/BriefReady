@@ -36,42 +36,30 @@ const PRESET_SAMPLES: Array<{ label: string; text: string }> = [
   },
 ];
 
-const SECTION_META: Array<{
+const PRE_DELIVERABLES_SECTIONS: Array<{
   key: BriefSectionKey;
-  index: string;
   title: string;
-  emptyText: string;
 }> = [
-  {
-    key: 'confirmed_scope',
-    index: '01',
-    title: 'Confirmed scope',
-    emptyText: 'No scope items were confirmed with explicit evidence.',
-  },
-  {
-    key: 'assumptions_for_review',
-    index: '02',
-    title: 'Assumptions for review (Inferred)',
-    emptyText: 'No inferred or future/optional review items.',
-  },
-  {
-    key: 'client_responsibilities',
-    index: '03',
-    title: 'Client responsibilities',
-    emptyText: 'No client-supplied assets or actions identified.',
-  },
-  {
-    key: 'exclusions',
-    index: '04',
-    title: 'Exclusions / out of scope',
-    emptyText: 'No explicit exclusions stated.',
-  },
-  {
-    key: 'open_decisions',
-    index: '05',
-    title: 'Open decisions (Missing / Unclear)',
-    emptyText: 'No open decisions remaining.',
-  },
+  { key: 'confirmed_scope', title: 'Confirmed scope' },
+  { key: 'constraints', title: 'Constraints' },
+];
+
+const POST_DELIVERABLES_SECTIONS: Array<{
+  key: BriefSectionKey;
+  title: string;
+}> = [
+  { key: 'client_responsibilities', title: 'Client responsibilities' },
+  { key: 'exclusions', title: 'Exclusions' },
+  { key: 'unclear', title: 'Unclear' },
+  { key: 'missing', title: 'Missing' },
+];
+
+const POST_QUESTIONS_SECTIONS: Array<{
+  key: BriefSectionKey;
+  title: string;
+}> = [
+  { key: 'before_work_starts', title: 'Before work starts' },
+  { key: 'assumptions_for_review', title: 'Assumptions for review' },
 ];
 
 interface ReviewWorkspaceProps {
@@ -190,8 +178,8 @@ export function ReviewWorkspace({
     textareaRef.current?.focus();
   }
 
-  const allQuestions = state.response?.questions ?? [];
-  const immediateQuestions = allQuestions.filter((q) => q.surface_immediately);
+  const allQuestions = state.workingCopy?.questions ?? [];
+  const immediateQuestions = allQuestions.filter((q) => q.surfaceImmediately);
   const visibleQuestions = state.showAllQuestions
     ? allQuestions
     : immediateQuestions.length > 0
@@ -200,9 +188,11 @@ export function ReviewWorkspace({
   const hiddenCount = Math.max(0, allQuestions.length - visibleQuestions.length);
 
   const confirmedCount = state.workingCopy?.sections.confirmed_scope.length ?? 0;
-  const openCount = state.workingCopy?.sections.open_decisions.length ?? 0;
+  const openCount =
+    (state.workingCopy?.sections.unclear.length ?? 0) +
+    (state.workingCopy?.sections.missing.length ?? 0);
   const deliverableCount = state.workingCopy?.deliverables.length ?? 0;
-  const inferredCount = state.workingCopy?.sections.assumptions_for_review.length ?? 0;
+  const constraintCount = state.workingCopy?.sections.constraints.length ?? 0;
 
   return (
     <div className="page-shell">
@@ -419,9 +409,7 @@ export function ReviewWorkspace({
                     label="Copy full draft"
                     variant="primary"
                     getText={() =>
-                      state.workingCopy
-                        ? formatFullBriefExport(state.workingCopy, allQuestions)
-                        : ''
+                      state.workingCopy ? formatFullBriefExport(state.workingCopy) : ''
                     }
                   />
                 </div>
@@ -435,8 +423,8 @@ export function ReviewWorkspace({
                   <strong>{String(confirmedCount)}</strong>
                 </div>
                 <div className="metric-cell">
-                  <span className="mono-label">Inferred</span>
-                  <strong>{String(inferredCount)}</strong>
+                  <span className="mono-label">Constraints</span>
+                  <strong>{String(constraintCount)}</strong>
                 </div>
                 <div className="metric-cell">
                   <span className="mono-label">Open</span>
@@ -492,68 +480,63 @@ export function ReviewWorkspace({
               <div className="results-stack">
                 <section className="subsection" aria-labelledby="overview-heading">
                   <div className="subsection__header">
-                    <h3 id="overview-heading">
-                      <span className="section-num">00</span> Project overview
-                    </h3>
+                    <h3 id="overview-heading">Project overview</h3>
                     {state.workingCopy.overviewOrigin === 'freelancer_edit' && (
                       <span className="badge badge--edited">
-                        Freelancer edit · Not client confirmed
+                        Edited by you – not client-confirmed
                       </span>
                     )}
                   </div>
                   <textarea
                     aria-label="Project overview"
                     className="record-input record-input--area"
-                    rows={3}
+                    rows={2}
                     value={state.workingCopy.overview}
                     onChange={(e) => dispatch({ type: 'EDIT_OVERVIEW', value: e.target.value })}
                   />
                 </section>
 
-                {SECTION_META.map(({ key, index, title, emptyText }) => {
+                {PRE_DELIVERABLES_SECTIONS.map(({ key, title }) => {
                   const items = state.workingCopy!.sections[key];
+                  if (items.length === 0) return null;
                   return (
                     <section key={key} className="subsection" aria-labelledby={`sec-${key}`}>
                       <div className="subsection__header">
                         <h3 id={`sec-${key}`}>
-                          <span className="section-num">{index}</span> {title}{' '}
-                          <span className="count-badge">{String(items.length)}</span>
+                          {title} <span className="count-badge">{String(items.length)}</span>
                         </h3>
                         <CopyControl
                           label="Copy section"
                           getText={() => formatBriefSection(title, items)}
                         />
                       </div>
-                      {items.length === 0 ? (
-                        <p className="muted-text">{emptyText}</p>
-                      ) : (
-                        <div className="card-list">
-                          {items.map((item) => (
-                            <EditableTextItem
-                              key={item.itemId}
-                              id={`brief-${item.itemId}`}
-                              value={item.text}
-                              ariaLabel={`${title} item`}
-                              status={item.originalStatus}
-                              origin={item.origin}
-                              quotes={item.originalQuotes}
-                              evidenceSpanIds={item.evidenceSpanIds}
-                              multiline
-                              onChange={(nextValue) =>
-                                dispatch({
-                                  type: 'EDIT_BRIEF_ITEM',
-                                  section: key,
-                                  itemId: item.itemId,
-                                  value: nextValue,
-                                })
-                              }
-                              onHighlight={(spanIds) =>
-                                dispatch({ type: 'SET_HIGHLIGHT_SPANS', spanIds })
-                              }
-                            />
-                          ))}
-                        </div>
-                      )}
+                      <div className="card-list">
+                        {items.map((item) => (
+                          <EditableTextItem
+                            key={item.itemId}
+                            id={`brief-${item.itemId}`}
+                            value={item.text}
+                            ariaLabel={`${title} item`}
+                            status={item.originalStatus}
+                            origin={item.origin}
+                            quotes={item.originalQuotes}
+                            evidenceSpanIds={item.evidenceSpanIds}
+                            builderNote={item.builderNote}
+                            multiline
+                            onChange={(nextValue) =>
+                              dispatch({
+                                type: 'EDIT_BRIEF_ITEM',
+                                section: key,
+                                itemId: item.itemId,
+                                value: nextValue,
+                              })
+                            }
+                            onHighlight={(spanIds) =>
+                              dispatch({ type: 'SET_HIGHLIGHT_SPANS', spanIds })
+                            }
+                          />
+                        ))}
+                      </div>
                     </section>
                   );
                 })}
@@ -561,7 +544,7 @@ export function ReviewWorkspace({
                 <section className="subsection" aria-labelledby="deliverables-heading">
                   <div className="subsection__header">
                     <h3 id="deliverables-heading">
-                      <span className="section-num">06</span> Builder deliverables checklist{' '}
+                      Deliverables checklist{' '}
                       <span className="count-badge">
                         {String(state.workingCopy.deliverables.length)}
                       </span>
@@ -573,7 +556,9 @@ export function ReviewWorkspace({
                   </div>
                   {state.workingCopy.deliverables.length === 0 ? (
                     <p className="muted-text">
-                      No unconditional, builder-owned deliverables confirmed yet.
+                      {state.response.brief.no_request_found
+                        ? 'No project request was found in the submitted message.'
+                        : 'Nothing specific is confirmed for the deliverables checklist yet.'}
                     </p>
                   ) : (
                     <div className="card-list">
@@ -604,10 +589,55 @@ export function ReviewWorkspace({
                   )}
                 </section>
 
+                {POST_DELIVERABLES_SECTIONS.map(({ key, title }) => {
+                  const items = state.workingCopy!.sections[key];
+                  if (items.length === 0) return null;
+                  return (
+                    <section key={key} className="subsection" aria-labelledby={`sec-${key}`}>
+                      <div className="subsection__header">
+                        <h3 id={`sec-${key}`}>
+                          {title} <span className="count-badge">{String(items.length)}</span>
+                        </h3>
+                        <CopyControl
+                          label="Copy section"
+                          getText={() => formatBriefSection(title, items)}
+                        />
+                      </div>
+                      <div className="card-list">
+                        {items.map((item) => (
+                          <EditableTextItem
+                            key={item.itemId}
+                            id={`brief-${item.itemId}`}
+                            value={item.text}
+                            ariaLabel={`${title} item`}
+                            status={item.originalStatus}
+                            origin={item.origin}
+                            quotes={item.originalQuotes}
+                            evidenceSpanIds={item.evidenceSpanIds}
+                            builderNote={item.builderNote}
+                            multiline
+                            onChange={(nextValue) =>
+                              dispatch({
+                                type: 'EDIT_BRIEF_ITEM',
+                                section: key,
+                                itemId: item.itemId,
+                                value: nextValue,
+                              })
+                            }
+                            onHighlight={(spanIds) =>
+                              dispatch({ type: 'SET_HIGHLIGHT_SPANS', spanIds })
+                            }
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
+
                 <section className="subsection" aria-labelledby="questions-heading">
                   <div className="subsection__header">
                     <h3 id="questions-heading">
-                      <span className="section-num">07</span> Questions for client{' '}
+                      Questions for client{' '}
                       <span className="count-badge">{String(allQuestions.length)}</span>
                     </h3>
                     <CopyControl
@@ -621,23 +651,40 @@ export function ReviewWorkspace({
                     <>
                       <ol className="question-list">
                         {visibleQuestions.map((question) => {
-                          const meterPct = Math.min(100, Math.round(question.priority_score * 100));
+                          const meterPct = Math.min(100, Math.round(question.priorityScore * 100));
                           return (
                             <li
-                              key={question.question_id}
+                              key={question.questionId}
                               className={`question-card ${
-                                question.is_blocking_conflict ? 'question-card--blocking' : ''
+                                question.isBlockingConflict ? 'question-card--blocking' : ''
                               }`}
                             >
                               <div className="question-card__meta">
-                                {question.is_blocking_conflict && (
+                                {question.isBlockingConflict && (
                                   <span className="badge badge--missing">Blocking conflict</span>
                                 )}
+                                {question.origin === 'freelancer_edit' && (
+                                  <span className="badge badge--edited">
+                                    Edited by you – not client-confirmed
+                                  </span>
+                                )}
                                 <span className="score-tag">
-                                  Priority {question.priority_score.toFixed(2)}
+                                  Priority {question.priorityScore.toFixed(2)}
                                 </span>
                               </div>
-                              <p className="question-card__text">{question.text}</p>
+                              <textarea
+                                aria-label={`Question ${question.questionId}`}
+                                className="record-input record-input--area"
+                                rows={2}
+                                value={question.text}
+                                onChange={(e) =>
+                                  dispatch({
+                                    type: 'EDIT_QUESTION',
+                                    questionId: question.questionId,
+                                    value: e.target.value,
+                                  })
+                                }
+                              />
                               <div className="priority-track" aria-hidden="true">
                                 <span
                                   className="priority-track__fill"
@@ -656,12 +703,57 @@ export function ReviewWorkspace({
                         >
                           {state.showAllQuestions
                             ? 'Show top questions only'
-                            : `Show ${String(hiddenCount)} more question${hiddenCount === 1 ? '' : 's'}`}
+                            : `More questions (${String(hiddenCount)})`}
                         </button>
                       )}
                     </>
                   )}
                 </section>
+
+                {POST_QUESTIONS_SECTIONS.map(({ key, title }) => {
+                  const items = state.workingCopy!.sections[key];
+                  if (items.length === 0) return null;
+                  return (
+                    <section key={key} className="subsection" aria-labelledby={`sec-${key}`}>
+                      <div className="subsection__header">
+                        <h3 id={`sec-${key}`}>
+                          {title} <span className="count-badge">{String(items.length)}</span>
+                        </h3>
+                        <CopyControl
+                          label="Copy section"
+                          getText={() => formatBriefSection(title, items)}
+                        />
+                      </div>
+                      <div className="card-list">
+                        {items.map((item) => (
+                          <EditableTextItem
+                            key={item.itemId}
+                            id={`brief-${item.itemId}`}
+                            value={item.text}
+                            ariaLabel={`${title} item`}
+                            status={item.originalStatus}
+                            origin={item.origin}
+                            quotes={item.originalQuotes}
+                            evidenceSpanIds={item.evidenceSpanIds}
+                            builderNote={item.builderNote}
+                            multiline
+                            onChange={(nextValue) =>
+                              dispatch({
+                                type: 'EDIT_BRIEF_ITEM',
+                                section: key,
+                                itemId: item.itemId,
+                                value: nextValue,
+                              })
+                            }
+                            onHighlight={(spanIds) =>
+                              dispatch({ type: 'SET_HIGHLIGHT_SPANS', spanIds })
+                            }
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
               </div>
             )}
           </section>

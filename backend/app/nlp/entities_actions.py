@@ -10,6 +10,9 @@ from app.nlp.patterns.domain_patterns import (
     CLIENT_INPUT_VERBS,
     CLIENT_SUBJECT_TOKENS,
     NON_CONTENT_NOUNS,
+    POLITE_BUILDER_REQUEST_RE,
+    PREWORK_REQUEST_RE,
+    VAGUE_OBJECT_RE,
 )
 from app.schemas import OwnerType
 
@@ -58,6 +61,21 @@ def _extract_noun_phrase(head_token: Any) -> str:
     return " ".join(part.text for part in parts).strip()
 
 
+_CLIENT_HAVE_ASSET_RE = re.compile(
+    r"^\s*(?:we|i|our\s+team|the\s+client)\s+(?:already\s+)?(?:have|own)\b",
+    re.IGNORECASE,
+)
+_CLIENT_SUPPLY_RE = re.compile(
+    r"^\s*(?:we|i|our\s+team|the\s+client|client)\s+(?:will|shall|'ll|\u2019ll)?\s*"
+    r"(?:send|provide|supply|share|upload|give|prepare|write)\b",
+    re.IGNORECASE,
+)
+_STAFF_ONLY_FEATURE_RE = re.compile(
+    r"\bonly\s+[a-z]+\s+need(?:s)?\s+(?:a|an|the)?\s*([a-z][a-z0-9_-]*)",
+    re.IGNORECASE,
+)
+
+
 def _infer_owner(
     subject_lemma: str | None,
     verb_lemma: str,
@@ -67,12 +85,28 @@ def _infer_owner(
     lower_subject = (subject_lemma or "").lower()
     first_alpha = next((tok.lemma_.lower() for tok in tokens if tok.is_alpha), "")
 
+    # Pre-work builder requests: "Let us know what you need", "provide a breakdown".
+    if PREWORK_REQUEST_RE.search(clause_text):
+        return OwnerType.BUILDER_PREWORK, "builder_prework_request"
+
     # Client-owned inputs: "We will send photos", "Client provides copy".
-    if lower_subject in CLIENT_SUBJECT_TOKENS and verb_lemma in CLIENT_INPUT_VERBS:
+    if _CLIENT_SUPPLY_RE.search(clause_text) or (
+        lower_subject in CLIENT_SUBJECT_TOKENS and verb_lemma in CLIENT_INPUT_VERBS
+    ):
         return OwnerType.CLIENT, "client_subject_input_verb"
 
-    if lower_subject in CLIENT_SUBJECT_TOKENS and verb_lemma in {"have", "own"}:
+    if _CLIENT_HAVE_ASSET_RE.search(clause_text) or (
+        lower_subject in CLIENT_SUBJECT_TOKENS and verb_lemma in {"have", "own"}
+    ):
         return OwnerType.CLIENT, "client_statement_of_existing_asset"
+
+    # Explicit exclusions and constraints on what is built belong to the builder.
+    if _LEAVE_OUT_RE.search(clause_text) or _IMPERATIVE_NEG_RE.search(clause_text):
+        return OwnerType.BUILDER, "scope_constraint_on_build"
+
+    # Polite requests where the builder does the work regardless of We/It/The website subject.
+    if POLITE_BUILDER_REQUEST_RE.search(clause_text):
+        return OwnerType.BUILDER, "polite_builder_request"
 
     # Explicit builder subject or imperative delivery verb.
     if lower_subject in BUILDER_SUBJECT_TOKENS and verb_lemma in BUILDER_VERBS:
@@ -83,9 +117,6 @@ def _infer_owner(
 
     if lower_subject == "" and verb_lemma in BUILDER_VERBS:
         return OwnerType.BUILDER, "builder_action_verb"
-
-    if _LEAVE_OUT_RE.search(clause_text) or _IMPERATIVE_NEG_RE.search(clause_text):
-        return OwnerType.BUILDER, "scope_constraint_on_build"
 
     return OwnerType.UNKNOWN, "owner_not_explicit"
 
@@ -110,13 +141,49 @@ def extract_actor_action_object(
     # Handle terse noun-negation clauses like "No login except for staff."
     neg_match = _IMPERATIVE_NEG_RE.match(clause_text)
     if neg_match:
-        target = neg_match.group(1).lower()
+        # Preserve qualifying modifiers (e.g. "customer accounts", "complicated animations").
+        noun_tokens = [tok for tok in tokens if tok.pos_ in {"NOUN", "PROPN"}]
+        if noun_tokens:
+            target = _extract_noun_phrase(noun_tokens[-1]).lower()
+        else:
+            target = neg_match.group(1).lower()
         return ActorActionObject(
             actor=None,
             action="provide",
             object=target,
             owner=OwnerType.BUILDER,
             ownership_reason="negated_feature_constraint",
+            content_nouns=content_nouns,
+        )
+
+    # Handle "Only staff need a login." -> builder deliverable for staff login.
+    staff_match = _STAFF_ONLY_FEATURE_RE.search(clause_text)
+    if staff_match:
+        feature = staff_match.group(1).lower()
+        role_match = re.search(r"\bonly\s+([a-z]+)\s+need", clause_text, re.IGNORECASE)
+        role = role_match.group(1).lower() if role_match else ""
+        label_obj = f"{role} {feature}".strip()
+        return ActorActionObject(
+            actor="builder",
+            action="provide",
+            object=label_obj,
+            owner=OwnerType.BUILDER,
+            ownership_reason="role_scoped_feature_request",
+            content_nouns=content_nouns,
+        )
+
+    # Handle vague requests like "Can you make us something nice?" without inventing a task.
+    vague_obj_match = VAGUE_OBJECT_RE.search(clause_text)
+    if vague_obj_match and not any(
+        tok.pos_ in {"NOUN", "PROPN"} and tok.lemma_.lower() not in NON_CONTENT_NOUNS
+        for tok in tokens
+    ):
+        return ActorActionObject(
+            actor="builder",
+            action="unspecified",
+            object=vague_obj_match.group(0).strip(),
+            owner=OwnerType.UNKNOWN,
+            ownership_reason="vague_request_object",
             content_nouns=content_nouns,
         )
 

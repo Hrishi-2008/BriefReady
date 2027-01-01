@@ -57,6 +57,8 @@ class BriefSectionItem(ContractBase):
     claim_ids: tuple[SafeId, ...] = Field(default=(), max_length=20)
     decision_ids: tuple[SafeId, ...] = Field(default=(), max_length=20)
     evidence_span_ids: tuple[SafeId, ...] = Field(default=(), max_length=50)
+    open_details: tuple[str, ...] = Field(default=(), max_length=20)
+    builder_note: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
     def validate_confirmed_has_evidence(self) -> "BriefSectionItem":
@@ -70,10 +72,15 @@ class BriefSections(ContractBase):
 
     project_overview: str = Field(default="", max_length=2_000)
     confirmed_scope: tuple[BriefSectionItem, ...] = ()
+    constraints: tuple[BriefSectionItem, ...] = ()
     assumptions_for_review: tuple[BriefSectionItem, ...] = ()
     client_responsibilities: tuple[BriefSectionItem, ...] = ()
     exclusions: tuple[BriefSectionItem, ...] = ()
+    unclear: tuple[BriefSectionItem, ...] = ()
+    missing: tuple[BriefSectionItem, ...] = ()
     open_decisions: tuple[BriefSectionItem, ...] = ()
+    before_work_starts: tuple[BriefSectionItem, ...] = ()
+    no_request_found: bool = False
 
 
 class ProcessingWarning(ContractBase):
@@ -209,10 +216,14 @@ class ReviewResponse(ContractBase):
 
         for section_items in (
             self.brief.confirmed_scope,
+            self.brief.constraints,
             self.brief.assumptions_for_review,
             self.brief.client_responsibilities,
             self.brief.exclusions,
+            self.brief.unclear,
+            self.brief.missing,
             self.brief.open_decisions,
+            self.brief.before_work_starts,
         ):
             for item in section_items:
                 unknown_item_spans = set(item.evidence_span_ids) - span_map.keys()

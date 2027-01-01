@@ -1,5 +1,6 @@
 """Authoritative confirmation status policy (never overridden by model confidence)."""
 
+from app.nlp.patterns.domain_patterns import DURATION_RE
 from app.schemas import (
     ClaimAssessment,
     ConfirmationStatus,
@@ -20,6 +21,7 @@ def decide_confirmation_status(
     has_ambiguous_reference: bool,
     is_vague_timing: bool,
     has_processing_failure: bool = False,
+    extra_reason_codes: tuple[str, ...] = (),
 ) -> tuple[ConfirmationStatus, bool, tuple[str, ...]]:
     """Assign (confirmation_status, verifier_passed, reason_codes) deterministically.
 
@@ -28,6 +30,7 @@ def decide_confirmation_status(
     never MISSING.
     """
     reasons: list[str] = list(semantic_failures)
+    extra_set = set(extra_reason_codes)
 
     # 1. Hard rejection on broken provenance or altered constraints/polarity/owner.
     if not provenance_valid or semantic_failures:
@@ -43,33 +46,49 @@ def decide_confirmation_status(
         reasons.append("unresolved_conflict")
         return ConfirmationStatus.UNCLEAR, False, tuple(dict.fromkeys(reasons))
 
-    # 4. Ambiguous reference or vague timing stays UNCLEAR.
+    # 4. Client uncertainty / subjective design direction / vague request stays UNCLEAR.
+    if "client_uncertainty" in extra_set:
+        reasons.append("client_uncertainty")
+        return ConfirmationStatus.UNCLEAR, True, tuple(dict.fromkeys(reasons))
+    if "subjective_design_direction" in extra_set:
+        reasons.append("subjective_design_direction")
+        return ConfirmationStatus.UNCLEAR, True, tuple(dict.fromkeys(reasons))
+    if "vague_request" in extra_set:
+        reasons.append("vague_request")
+        return ConfirmationStatus.UNCLEAR, False, tuple(dict.fromkeys(reasons))
+
+    # 5. Ambiguous reference or vague timing stays UNCLEAR.
     if has_ambiguous_reference:
         reasons.append("ambiguous_reference")
         return ConfirmationStatus.UNCLEAR, False, tuple(dict.fromkeys(reasons))
     if is_vague_timing:
         reasons.append("vague_timing")
         return ConfirmationStatus.UNCLEAR, False, tuple(dict.fromkeys(reasons))
-    if claim.raw_date_text is not None and claim.normalized_date is None:
+
+    is_stated_duration = bool(claim.raw_date_text and DURATION_RE.search(claim.raw_date_text))
+    if claim.raw_date_text is not None and claim.normalized_date is None and not is_stated_duration:
         reasons.append("date_reference_missing")
         return ConfirmationStatus.UNCLEAR, False, tuple(dict.fromkeys(reasons))
 
-    # 5. Future / optional / preference wording is INFERRED / review item, never confirmed scope.
-    if claim.phase in (Phase.FUTURE, Phase.OPTIONAL) or claim.modality == Modality.PREFER:
+    # 6. Future / optional / preference wording is INFERRED / review item, never confirmed scope.
+    #    Exception: a stated duration target ("ideally within 3 weeks") stays CONFIRMED.
+    if claim.phase in (Phase.FUTURE, Phase.OPTIONAL) or (
+        claim.modality == Modality.PREFER and not is_stated_duration
+    ):
         reasons.append("non_committed_scope")
         return ConfirmationStatus.INFERRED, True, tuple(dict.fromkeys(reasons))
 
-    # 6. Conditional wording requires condition review -> UNCLEAR.
+    # 7. Conditional wording requires condition review -> UNCLEAR.
     if claim.phase == Phase.CONDITIONAL:
         reasons.append("conditional_scope_review")
         return ConfirmationStatus.UNCLEAR, True, tuple(dict.fromkeys(reasons))
 
-    # 7. Unspecified action or low semantic content stays UNCLEAR.
-    if claim.action in {"unspecified", "specify"} and claim.object is None:
+    # 8. Unspecified action or low semantic content stays UNCLEAR.
+    if claim.action == "unspecified" or (claim.action == "specify" and claim.object is None):
         reasons.append("insufficient_claim_meaning")
         return ConfirmationStatus.UNCLEAR, False, tuple(dict.fromkeys(reasons))
 
-    # 8. Full explicit evidence verified and no blocking issues -> CONFIRMED.
+    # 9. Full explicit evidence verified and no blocking issues -> CONFIRMED.
     reasons.append("evidence_verified")
     return ConfirmationStatus.CONFIRMED, True, tuple(dict.fromkeys(reasons))
 

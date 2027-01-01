@@ -8,7 +8,8 @@ export type Modality = 'must' | 'should' | 'may' | 'prefer' | 'unknown';
 export type Phase = 'current' | 'future' | 'optional' | 'conditional' | 'excluded' | 'unknown';
 export type QuantityOperator =
   'exact' | 'up_to' | 'at_least' | 'under' | 'over' | 'approx' | 'range' | 'unknown';
-export type OwnerType = 'builder' | 'client' | 'shared' | 'third_party' | 'unknown';
+export type OwnerType =
+  'builder' | 'builder_prework' | 'client' | 'shared' | 'third_party' | 'unknown';
 export type Polarity = 'positive' | 'negative';
 export type ProcessingStatus = 'ok' | 'partial' | 'blocked_privacy' | 'error';
 export type EditorType = 'system' | 'freelancer_edit';
@@ -61,6 +62,7 @@ export interface RequirementClaim {
   polarity: Polarity;
   conditions?: ConditionClause[];
   owner: OwnerType;
+  open_details?: string[];
   normalized_key?: string | null;
   evidence_span_ids: string[];
   depends_on_claim_ids?: string[];
@@ -105,15 +107,22 @@ export interface BriefSectionItem {
   claim_ids: string[];
   decision_ids: string[];
   evidence_span_ids: string[];
+  open_details?: string[];
+  builder_note?: string | null;
 }
 
 export interface BriefSections {
   project_overview: string;
   confirmed_scope: BriefSectionItem[];
+  constraints?: BriefSectionItem[];
   assumptions_for_review: BriefSectionItem[];
   client_responsibilities: BriefSectionItem[];
   exclusions: BriefSectionItem[];
+  unclear?: BriefSectionItem[];
+  missing?: BriefSectionItem[];
   open_decisions: BriefSectionItem[];
+  before_work_starts?: BriefSectionItem[];
+  no_request_found?: boolean;
 }
 
 export interface DeliverableItem {

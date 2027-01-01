@@ -144,8 +144,8 @@ describe('ReviewWorkspace', () => {
 
     // Distinct status badges rendered.
     expect(screen.getByText('Inferred · Review')).toBeInTheDocument();
-    expect(screen.getByText('Missing')).toBeInTheDocument();
-    expect(screen.getByText('Unclear')).toBeInTheDocument();
+    expect(screen.getAllByText('Missing').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Unclear').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('privacy_scan_unavailable')).toBeInTheDocument();
 
     // Unicode code-point highlighting aligns accurately after emoji.
@@ -156,11 +156,26 @@ describe('ReviewWorkspace', () => {
     // Editing marks freelancer_edit / not_client_confirmed without overwriting quote.
     const deliverableInput = screen.getByLabelText('Deliverable del-0');
     fireEvent.change(deliverableInput, { target: { value: 'Build custom marketing pages' } });
-    expect(screen.getByText('Freelancer edit · Not client confirmed')).toBeInTheDocument();
+    expect(screen.getByText('Edited by you – not client-confirmed')).toBeInTheDocument();
 
     // Undo reverts edit cleanly.
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByLabelText('Deliverable del-0')).toHaveValue('Build pages');
+
+    // Questions are also editable with Undo and carry the exact edited label.
+    const questionInput = screen.getByLabelText('Question q-0');
+    fireEvent.change(questionInput, { target: { value: 'Which exact pages do you want first?' } });
+    expect(screen.getByText('Edited by you – not client-confirmed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByLabelText('Question q-0')).toHaveValue('Which pages should be included?');
+
+    // Empty optional sections (Constraints, Client responsibilities, Exclusions, Before work starts) are hidden.
+    expect(screen.queryByRole('heading', { name: /Constraints/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: /Client responsibilities/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Exclusions/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Before work starts/i })).not.toBeInTheDocument();
 
     // Reset clears workspace.
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));

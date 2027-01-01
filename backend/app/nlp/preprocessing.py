@@ -18,6 +18,51 @@ ParserFn = Callable[[str], Any]
 
 _NEWLINE_SPLIT_RE = re.compile(r"\r?\n+")
 _SEMICOLON_SPLIT_RE = re.compile(r";")
+# Split causal doubt/context from an explicit exclusion clause ("not sure..., so don't include...").
+_CAUSAL_EXCLUSION_SPLIT_RE = re.compile(
+    r",\s+(?=so\s+(?:please\s+)?(?:don['\u2019]?t|do\s+not|exclude|skip|leave|omit)\b)",
+    re.IGNORECASE,
+)
+
+# Standalone greeting / salutation (with optional recipient name) and sign-off / thanks patterns.
+_GREETING_PREFIX_RE = re.compile(
+    r"^\s*(?:hi|hello|hey|dear|good\s+(?:morning|afternoon|evening)|greetings)"
+    r"(?:\s+(?:there|all|everyone|team|sir|madam|folks|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?))?"
+    r"\s*[,!:.]+\s*",
+    re.IGNORECASE,
+)
+_GREETING_ONLY_RE = re.compile(
+    r"^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|greetings)"
+    r"(?:\s+(?:there|all|everyone|team|sir|madam|folks|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?))?"
+    r"\s*[,!:.]*\s*$",
+    re.IGNORECASE,
+)
+_DEAR_ONLY_RE = re.compile(
+    r"^\s*dear\s+(?:team|sir|madam|all|everyone|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*[,!:.]*\s*$",
+    re.IGNORECASE,
+)
+_SIGNOFF_ONLY_RE = re.compile(
+    r"^\s*(?:(?:many\s+|warm\s+|kind\s+|best\s+|with\s+)?(?:thanks|thank\s+you)"
+    r"(?:\s+(?:so\s+much|a\s+lot|in\s+advance))?"
+    r"(?:\s*(?:&|and)\s*(?:best\s+|kind\s+|warm\s+)?regards)?"
+    r"|(?:best|kind|warm|with)?\s*regards|best|cheers|sincerely|yours(?:\s+truly|\s+sincerely)?|"
+    r"warmly|take\s+care|talk\s+soon|looking\s+forward(?:\s+to\s+hearing\s+from\s+you)?)"
+    r"(?:\s*[,!:.—\u2013-]\s*(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s*[.!]*)?)?\s*$",
+    re.IGNORECASE,
+)
+_SIGNOFF_SUFFIX_RE = re.compile(
+    r"(?:^|[.!?]\s+|\s+)(?:(?:many\s+|warm\s+|kind\s+|best\s+)?(?:thanks|thank\s+you)"
+    r"(?:\s+(?:so\s+much|a\s+lot|in\s+advance))?"
+    r"(?:\s*(?:&|and)\s*(?:best\s+|kind\s+|warm\s+)?regards)?"
+    r"|(?:best|kind|warm)?\s*regards|cheers|sincerely|yours(?:\s+truly|\s+sincerely)?)"
+    r"(?:\s*[,!:.—\u2013-]\s*(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s*[.!]*)?|\s*[!.]*)\s*$",
+    re.IGNORECASE,
+)
+_SIGNOFF_OPEN_COMMA_RE = re.compile(
+    r"^\s*(?:(?:best|kind|warm)?\s*regards|best|cheers|sincerely|thanks|thank\s+you|yours)\s*,\s*$",
+    re.IGNORECASE,
+)
+_STANDALONE_NAME_RE = re.compile(r"^\s*[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\s*[.!]?\s*$")
 
 _NEGATION_RE = re.compile(
     r"\b(?:not|no|never|none|nothing|neither|nor|without|don't|dont|doesn't|doesnt|"
@@ -96,8 +141,59 @@ def _split_range_on_pattern(
     return segments
 
 
+def _is_greeting_or_signoff_line(snippet: str) -> bool:
+    """Return True if a whole line/sentence is purely a greeting, thanks, or sign-off."""
+    stripped = snippet.strip()
+    if not stripped:
+        return True
+    return bool(
+        _GREETING_ONLY_RE.match(stripped)
+        or _DEAR_ONLY_RE.match(stripped)
+        or _SIGNOFF_ONLY_RE.match(stripped)
+    )
+
+
+def _strip_edge_greeting_and_signoff(text: str, start: int, end: int) -> tuple[int, int] | None:
+    """Trim leading greeting or trailing sign-off on the same line without dropping content."""
+    trimmed = _trim_span(text, start, end)
+    if trimmed is None:
+        return None
+    s, e = trimmed
+    snippet = text[s:e]
+
+    if _is_greeting_or_signoff_line(snippet):
+        return None
+
+    # Strip leading greeting when followed by real content on the same line (e.g. "Hello! We...").
+    greet_match = _GREETING_PREFIX_RE.match(snippet)
+    if greet_match is not None:
+        after = snippet[greet_match.end() :]
+        if after and any(ch.isalnum() for ch in after):
+            s = s + greet_match.end()
+            snippet = text[s:e]
+
+    # Strip trailing sign-off after sentence-ending punctuation (e.g. "... Friday. Regards, Meera").
+    signoff_match = _SIGNOFF_SUFFIX_RE.search(snippet)
+    if signoff_match is not None:
+        prefix = snippet[: signoff_match.start()]
+        matched_text = signoff_match.group(0)
+        # Only strip if it starts at sentence boundary (or after whitespace following . ! ?).
+        if (
+            matched_text[:1] in {".", "!", "?"}
+            or signoff_match.start() == 0
+            or prefix.rstrip().endswith((".", "!", "?"))
+        ):
+            cut = signoff_match.start()
+            if matched_text[:1] in {".", "!", "?"}:
+                cut += 1
+            if prefix.strip():
+                e = s + cut
+
+    return _trim_span(text, s, e)
+
+
 def _extract_sentence_ranges(text: str, doc: Any) -> list[tuple[int, int]]:
-    """Combine spaCy sentence boundaries with explicit line breaks for chat/list inputs."""
+    """Combine spaCy sentence boundaries with line breaks, dropping greetings/sign-offs."""
     raw_ranges: list[tuple[int, int]] = []
     sents = list(getattr(doc, "sents", ()))
     if sents:
@@ -107,9 +203,17 @@ def _extract_sentence_ranges(text: str, doc: Any) -> list[tuple[int, int]]:
         raw_ranges.append((0, len(text)))
 
     sentence_ranges: list[tuple[int, int]] = []
+    prev_was_open_signoff = False
     for start, end in raw_ranges:
         for line_start, line_end in _split_range_on_pattern(text, start, end, _NEWLINE_SPLIT_RE):
-            sentence_ranges.append((line_start, line_end))
+            snippet = text[line_start:line_end]
+            if prev_was_open_signoff and _STANDALONE_NAME_RE.match(snippet):
+                prev_was_open_signoff = False
+                continue
+            prev_was_open_signoff = bool(_SIGNOFF_OPEN_COMMA_RE.match(snippet))
+            cleaned = _strip_edge_greeting_and_signoff(text, line_start, line_end)
+            if cleaned is not None:
+                sentence_ranges.append(cleaned)
     return sentence_ranges
 
 
@@ -133,12 +237,13 @@ def _build_sentences_and_clauses(
                 normalized_text=normalize_for_matching(quote),
             )
         )
-        # Split clauses conservatively ONLY on semicolons (and already-split newlines).
-        # Never split away negation, exception ("except", "unless"), or condition words.
-        for clause_start, clause_end in _split_range_on_pattern(
-            text, start, end, _SEMICOLON_SPLIT_RE
-        ):
-            raw_clauses.append((sentence_id, clause_start, clause_end))
+        # Split clauses conservatively on semicolons, newlines, and causal doubt+exclusion joins.
+        # Never split away exception ("except", "unless") or condition words.
+        for semi_start, semi_end in _split_range_on_pattern(text, start, end, _SEMICOLON_SPLIT_RE):
+            for clause_start, clause_end in _split_range_on_pattern(
+                text, semi_start, semi_end, _CAUSAL_EXCLUSION_SPLIT_RE
+            ):
+                raw_clauses.append((sentence_id, clause_start, clause_end))
 
     total_clauses = len(raw_clauses)
     clauses: list[ClauseSpan] = []

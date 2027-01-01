@@ -17,7 +17,7 @@ export function StatusBadge({ status, origin = 'system' }: StatusBadgeProps) {
   if (origin === 'freelancer_edit') {
     return (
       <span className="badge badge--edited" title="Manually edited; not confirmed by the client">
-        Freelancer edit · Not client confirmed
+        Edited by you – not client-confirmed
       </span>
     );
   }

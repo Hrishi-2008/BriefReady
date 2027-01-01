@@ -59,6 +59,7 @@ class OwnerType(StrEnum):
     """Party responsible for fulfilling a requirement or supplying an input."""
 
     BUILDER = "builder"
+    BUILDER_PREWORK = "builder_prework"
     CLIENT = "client"
     SHARED = "shared"
     THIRD_PARTY = "third_party"

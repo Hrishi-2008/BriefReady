@@ -39,7 +39,7 @@ export function CopyControl({ label, getText, variant = 'subtle' }: CopyControlP
         <span>{buttonLabel}</span>
       </button>
       {feedback === 'copied' && (
-        <span className="sr-only" role="status" aria-live="polite">
+        <span className="copy-feedback" role="status" aria-live="polite">
           Copied to clipboard
         </span>
       )}

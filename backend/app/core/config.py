@@ -46,8 +46,12 @@ class Settings(BaseSettings):
 
     @property
     def allowed_origins_list(self) -> list[str]:
-        """Return parsed, non-empty origin strings with whitespace trimmed."""
-        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+        """Return parsed, non-empty origin strings with whitespace and trailing slashes trimmed."""
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.allowed_origins.split(",")
+            if origin.strip().rstrip("/")
+        ]
 
     @field_validator("allowed_origins")
     @classmethod

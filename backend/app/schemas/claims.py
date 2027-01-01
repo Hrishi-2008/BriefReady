@@ -94,6 +94,7 @@ class RequirementClaim(ContractBase):
     polarity: Polarity = Polarity.POSITIVE
     conditions: tuple[ConditionClause, ...] = Field(default=(), max_length=50)
     owner: OwnerType = OwnerType.UNKNOWN
+    open_details: tuple[str, ...] = Field(default=(), max_length=20)
     normalized_key: str | None = Field(default=None, min_length=1, max_length=500)
     evidence_span_ids: tuple[SafeId, ...] = Field(min_length=1, max_length=50)
     depends_on_claim_ids: tuple[SafeId, ...] = Field(default=(), max_length=50)

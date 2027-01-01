@@ -112,6 +112,17 @@ BUILDER_VERBS: frozenset[str] = frozenset(
         "optimize",
         "include",
         "support",
+        "work",
+        "run",
+        "load",
+        "showcase",
+        "display",
+        "browse",
+        "update",
+        "handle",
+        "allow",
+        "enable",
+        "connect",
     }
 )
 
@@ -135,16 +146,31 @@ CLIENT_INPUT_VERBS: frozenset[str] = frozenset(
 )
 
 CLIENT_SUBJECT_TOKENS: frozenset[str] = frozenset(
-    {"we", "i", "our", "my", "client", "team", "owner", "founder", "staff", "marketing"}
+    {"we", "i", "our", "my", "client", "team", "owner", "founder", "marketing"}
 )
 
 BUILDER_SUBJECT_TOKENS: frozenset[str] = frozenset(
     {"you", "your", "builder", "developer", "freelancer", "agency", "designer", "contractor"}
 )
 
+# Relative duration phrases like "within 3 weeks", "ideally within 10 business days".
+DURATION_RE = re.compile(
+    rf"\b(?:ideally\s+|preferably\s+|target(?:\s+of)?\s+|aim(?:ing)?\s+for\s+)?"
+    rf"(?:within|in|inside(?:\s+of)?)\s+(?:\d+(?:\.\d+)?|{WORD_NUMBER_PATTERN})\s+"
+    rf"(?:business\s+|working\s+)?(?:days?|weeks?|months?|hours?)\b",
+    re.IGNORECASE,
+)
+
+# Maintenance verbs paired with "later" must not be treated as vague delivery deadlines.
+MAINTENANCE_LATER_RE = re.compile(
+    r"\b(?:update|edit|maintain|manage|change|modify|tweak|refresh|post|publish)"
+    r"(?:\s+\w+){0,2}\s+later\b",
+    re.IGNORECASE,
+)
+
 VAGUE_TIMING_RE = re.compile(
     r"\b(?:asap|as\s+soon\s+as\s+possible|soon|quickly|fast|urgent|urgently|"
-    r"immediately|right\s+away|at\s+the\s+earliest|shortly|in\s+a\s+rush|tbd|later)\b",
+    r"immediately|right\s+away|at\s+the\s+earliest|shortly|in\s+a\s+rush|tbd)\b",
     re.IGNORECASE,
 )
 
@@ -205,8 +231,67 @@ MODALITY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"\b(?:must|need(?:s)?\s+to|required|has\s+to|have\s+to|mandatory)\b", re.I),
     ),
     ("should", re.compile(r"\b(?:should|ought\s+to|expected\s+to)\b", re.I)),
-    ("prefer", re.compile(r"\b(?:prefer(?:ably)?|ideally|would\s+like|hoping\s+for|want)\b", re.I)),
+    ("prefer", re.compile(r"\b(?:prefer(?:ably)?|ideally|hoping\s+for)\b", re.I)),
     ("may", re.compile(r"\b(?:may|might|could|can\s+optionally|optional(?:ly)?)\b", re.I)),
+)
+
+# Subjective look-and-feel words that indicate open design direction (ask for example sites).
+SUBJECTIVE_DESIGN_RE = re.compile(
+    r"\b(?:modern|professional|clean|premium|sleek|minimal(?:ist)?|nice|attractive|"
+    r"beautiful|stylish|elegant|luxury|luxurious|polished|high[- ]end|stunning|fresh)\b",
+    re.IGNORECASE,
+)
+
+# Requests asking the builder for info/docs before work starts (not website features).
+PREWORK_REQUEST_RE = re.compile(
+    r"\b(?:let\s+us\s+know\s+what\s+you\s+(?:would\s+)?need|"
+    r"tell\s+us\s+what\s+you\s+(?:would\s+)?need|"
+    r"what\s+you\s+(?:would\s+)?need\s+from\s+us|"
+    r"provide\s+a\s+(?:breakdown|quote|proposal|estimate|timeline|plan)|"
+    r"give\s+(?:us\s+)?a\s+(?:breakdown|quote|proposal|estimate|timeline|plan)|"
+    r"send\s+(?:us\s+)?a\s+(?:breakdown|quote|proposal|estimate|timeline|plan)|"
+    r"share\s+a\s+(?:breakdown|quote|proposal|estimate|timeline|plan)|"
+    r"before\s+(?:starting|we\s+start|work\s+starts|beginning))\b",
+    re.IGNORECASE,
+)
+
+# Expressions of client uncertainty / undecided features.
+DOUBT_RE = re.compile(
+    r"\b(?:not\s+sure(?:\s+(?:whether|if|about))?|unsure(?:\s+(?:whether|if|about))?|"
+    r"don['\u2019]?t\s+know\s+(?:whether|if)|haven['\u2019]?t\s+decided(?:\s+(?:whether|if|about))?|"
+    r"undecided(?:\s+(?:on|about|whether))?|still\s+deciding|may\s+add|might\s+add)\b",
+    re.IGNORECASE,
+)
+
+# Budget / cost constraint cues and negotiability cues.
+BUDGET_RE = re.compile(
+    r"\b(?:budget|cost|price|spend|spending|ceiling|cap|invest(?:ment)?)\b",
+    re.IGNORECASE,
+)
+NEGOTIABLE_RE = re.compile(
+    r"\b(?:can\s+discuss|open\s+to\s+discuss(?:ion|ing)?|negotiable|flexible|if\s+necessary)\b",
+    re.IGNORECASE,
+)
+
+# Polite client requests where the BUILDER does the work despite We/It/The website subject.
+POLITE_BUILDER_REQUEST_RE = re.compile(
+    r"\b(?:looking\s+for\s+(?:someone|a\s+\w+|you)\s+to\s+\w+|"
+    r"need\s+(?:someone|a\s+\w+|you)\s+to\s+\w+|"
+    r"want\s+(?:you|someone)\s+to\s+\w+|"
+    r"(?:we|i)\s+(?:want|need|would\s+(?:also\s+)?like|require|expect)|"
+    r"(?:please\s+)?make\s+sure|"
+    r"(?:it|they|the\s+(?:site|website|app|application|platform|portal|store))\s+"
+    r"(?:should|must|needs?\s+to|has\s+to|will\s+need\s+to)\s+\w+|"
+    r"(?:customers?|users?|visitors?|clients?|members?)\s+to\s+be\s+able\s+to|"
+    r"only\s+[a-z]+\s+need(?:s)?\s+(?:a|an|the)?\s*[a-z]+)\b",
+    re.IGNORECASE,
+)
+
+# Vague non-concrete request phrases ("something nice") that must not invent deliverables.
+VAGUE_OBJECT_RE = re.compile(
+    r"\b(?:something|anything|stuff|things?)\s+"
+    r"(?:nice|good|cool|great|modern|clean|professional|premium|simple|better)\b",
+    re.IGNORECASE,
 )
 
 AMBIGUOUS_PRONOUN_RE = re.compile(r"\b(?:it|its|they|them|their|this|that|these|those)\b", re.I)
