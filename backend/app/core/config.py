@@ -33,10 +33,16 @@ class Settings(BaseSettings):
     max_request_chars: int = Field(default=MAX_REQUEST_CHARS, ge=1, le=MAX_REQUEST_CHARS)
     max_body_bytes: int = Field(default=131_072, ge=1024, le=1_048_576)
     request_timeout_seconds: float = Field(default=15.0, gt=0.0, le=60.0)
+    max_concurrent_reviews: int = Field(default=4, ge=1, le=64)
 
     # Privacy boundary flags. Presidio remains disabled until verified & installed.
     privacy_scan_enabled: bool = True
     presidio_enabled: bool = False
+
+    # Optional local-only Ollama settings (disabled by default; no cloud fallback).
+    enable_local_llm: bool = False
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = ""
 
     @property
     def allowed_origins_list(self) -> list[str]:

@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 11 commit (`a1bb6e9` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 12 commit (`739e888` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 12 complete — awaiting user go-ahead for Stage 13.
+- **Active stage:** Stage 13 complete — awaiting user go-ahead for Stage 14.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -41,9 +41,35 @@
 | **10** | Independent evidence verification and status gates | **PASS** | Independent `provenance.py`, `status_policy.py`, and `verifier.py` modules block altered quotes/offsets/revisions/amounts/operators/owners/polarity/exceptions/conditions/phases/vague dates regardless of model confidence; 100% confirmed evidence coverage enforced; 10 adversarial mutation tests added (`130 passed`, 0 warnings, Ruff clean). |
 | **11** | Deterministic brief, checklist and question assembly | **PASS** | `templates.py`, `deliverables.py`, `prioritization.py`, `questions.py`, and `assembler.py` assemble reproducible `ReviewResponse`s with zero LLM calls; fixed pronoun-exclusion suppression (`missing_decisions.py`) and `UNKNOWN`-owner numeric conflict matching (`conflict_detection.py`); `133 passed`, 0 warnings, Ruff clean. |
 | **12** | Frontend review workspace and editing | **PASS** | Strict TS API types, `AbortController` API client, single `reviewReducer` (immutable source, revision bump, stale-response rejection, undo/redo, `freelancer_edit`/`not_client_confirmed`), Unicode-safe `SourceHighlighter` (no `dangerouslySetInnerHTML`), Clipboard fallback, responsive CSS, 8/8 Vitest tests, ESLint/Prettier/build PASS, Playwright specs listed (Chromium download pending for live E2E run). |
-| **13** | End-to-end integration and failure-path hardening | Pending | — |
+| **13** | End-to-end integration and failure-path hardening | **PASS** | `pipeline.py` orchestrates full ordered flow over single spaCy parse; `observability/metrics.py` records safe timings/counts; `ReviewService` runs off-loop via `asyncio.to_thread` with semaphore (`429`) & timeout (`504`); typed `PREPROCESSING_ERROR` & `RESPONSE_SCHEMA_INVALID`; Ollama-off/unavailable fallback verified; `139` backend + `8` frontend tests + live E2E `curl.exe` pass. |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 13 Completion Report
+
+- **Stage and scope:** Stage 13 — Full end-to-end integration wiring `POST /api/v1/reviews` through one ordered orchestrator (`validate → privacy → single spaCy parse → extract → requirement intelligence → route → optional bounded local LLM → independent evidence gate → deterministic assembly → response validation`), privacy-safe per-stage metrics, bounded concurrency (`429`), off-loop `asyncio.to_thread` execution, timeout (`504`), and graceful Ollama-unavailable fallback.
+- **Changed files:**
+  - `backend/app/observability/__init__.py`, `metrics.py` (created) — `MetricsCollector` recording non-sensitive timings & counts only.
+  - `backend/app/pipeline.py` (created) — `run_review_pipeline`, `PipelinePreprocessingError`, `EvidenceCoverageError`, 100% confirmed-evidence invariant check, `REFERENCE_DATE_MISSING` warning.
+  - `backend/app/core/config.py` (updated) — Added `max_concurrent_reviews`, `enable_local_llm`, `ollama_base_url`, `ollama_model`.
+  - `backend/app/services/review_service.py` (updated) — Pre-loads validated YAML checklists, enforces `asyncio.Semaphore`, runs pipeline in `asyncio.to_thread`, passes optional `OllamaLocalRuntime`.
+  - `backend/app/main.py` (updated) — Added safe handlers for `RateLimitedError` (`429`), `PipelinePreprocessingError` (`500`), and `EvidenceCoverageError` (`500`).
+  - `backend/tests/test_api.py` (updated) — Updated valid-request assertion now that real pipeline outputs are returned.
+  - `backend/tests/test_pipeline_integration.py` (created) — 6 new integration/hardening tests (139 total).
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 13 completion.
+- **Dependencies added:** None.
+- **Validation commands & results:**
+  - Backend: `uv run ruff format --check .` (80 formatted), `uv run ruff check .` (PASS), `uv run python -m pytest -q` (**139 passed in 4.16s**, 0 warnings).
+  - Frontend: `npm run lint` (PASS), `npm run format:check` (PASS), `npm run test -- --run` (**8 passed**), `npm run build` (**133ms**).
+  - Live `uvicorn` + `curl.exe` E2E check: `POST /api/v1/reviews` with Appendix B demo request returned `HTTP 200` with real evidence-linked brief, single builder deliverable (`"up to five pages"`), client responsibilities (`photos`), exclusions (`"Leave it out."`), 5 ranked deduplicated questions (top 3 `surface_immediately=true`, zero payment questions), truthful `privacy_scan_unavailable` warning, zero NLI/LLM calls, and full `stage_timings_ms`.
+- **Bug caught & fixed during Stage 13:**
+  - Captured final `assemble` stage duration and updated `total_ms` after the `with collector.stage("assemble"):` block exited so `assemble` timing appears in `stage_timings_ms`.
+- **Known limitations / notes:**
+  - Playwright Chromium browser binary is still not downloaded locally (`npx playwright install chromium` required for live browser execution in Stage 15).
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 

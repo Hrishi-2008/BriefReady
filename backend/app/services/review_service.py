@@ -1,16 +1,20 @@
-"""Ephemeral Stage 04 review lifecycle service (no persistence, no NLP yet)."""
+"""Ephemeral review lifecycle service connecting privacy gate to the full pipeline."""
 
 import asyncio
 import logging
-import time
 import uuid
 from datetime import UTC, datetime
 
 from app.core.config import Settings
 from app.core.logging import log_safe_event
+from app.decision.routing_types import RoutingPolicy
+from app.llm.local_runtime import OllamaConfig, OllamaLocalRuntime
+from app.observability.metrics import MetricsCollector
+from app.pipeline import run_review_pipeline
 from app.privacy.adapter import PrivacyScanner, PrivacyScanStatus
+from app.requirements.missing_decisions import load_all_checklists
+from app.requirements.models import ChecklistDefinition
 from app.schemas import (
-    ProcessingMetrics,
     ProcessingStatus,
     ProcessingWarning,
     ReviewRequest,
@@ -37,29 +41,62 @@ class RequestTooLongError(Exception):
         self.max_chars = max_chars
 
 
-class ReviewService:
-    """Handles validation bounds, privacy scanning, and ephemeral response assembly."""
+class RateLimitedError(Exception):
+    """Raised when bounded concurrent review capacity is saturated."""
 
-    def __init__(self, *, settings: Settings, privacy_scanner: PrivacyScanner) -> None:
+
+class ReviewService:
+    """Handles bounds, concurrency limiting, privacy gate, and full ephemeral pipeline runs."""
+
+    def __init__(
+        self,
+        *,
+        settings: Settings,
+        privacy_scanner: PrivacyScanner,
+        checklists: dict[str, ChecklistDefinition] | None = None,
+        ollama_runtime: OllamaLocalRuntime | None = None,
+    ) -> None:
         self._settings = settings
         self._privacy_scanner = privacy_scanner
+        self._checklists = checklists if checklists is not None else load_all_checklists()
+        self._semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
+        self._ollama_runtime = ollama_runtime or OllamaLocalRuntime(
+            OllamaConfig(
+                enabled=settings.enable_local_llm,
+                base_url=settings.ollama_base_url,
+                model=settings.ollama_model,
+            )
+        )
 
     async def create_review(self, request: ReviewRequest, *, correlation_id: str) -> ReviewResponse:
-        """Process one approved request strictly in memory within the request timeout."""
-        return await asyncio.wait_for(
-            self._run_ephemeral_review(request, correlation_id=correlation_id),
-            timeout=self._settings.request_timeout_seconds,
-        )
+        """Process one approved request strictly in memory within concurrency & timeout bounds."""
+        if self._semaphore.locked():
+            log_safe_event(
+                logger,
+                logging.WARNING,
+                "review_rate_limited",
+                correlation_id=correlation_id,
+                source_id=request.source_id,
+                revision_id=request.revision_id,
+                status_code=429,
+            )
+            raise RateLimitedError("Review capacity reached; retry shortly.")
+
+        async with self._semaphore:
+            return await asyncio.wait_for(
+                self._run_ephemeral_review(request, correlation_id=correlation_id),
+                timeout=self._settings.request_timeout_seconds,
+            )
 
     async def _run_ephemeral_review(
         self, request: ReviewRequest, *, correlation_id: str
     ) -> ReviewResponse:
-        start = time.perf_counter()
+        metrics = MetricsCollector()
 
         if len(request.approved_text) > self._settings.max_request_chars:
             raise RequestTooLongError(self._settings.max_request_chars)
 
-        # Ephemeral SourceRecord exists strictly for the lifetime of this coroutine.
+        # Ephemeral SourceRecord exists strictly for the lifetime of this request.
         source = SourceRecord(
             source_id=request.source_id,
             revision_id=request.revision_id,
@@ -70,9 +107,8 @@ class ReviewService:
             masking_spans=request.masking_spans,
         )
 
-        scan_start = time.perf_counter()
-        scan_result = self._privacy_scanner.scan(source.approved_text)
-        scan_ms = round((time.perf_counter() - scan_start) * 1000.0, 3)
+        with metrics.stage("privacy_scan"):
+            scan_result = self._privacy_scanner.scan(source.approved_text)
 
         if scan_result.status == PrivacyScanStatus.BLOCKED_SECRET:
             categories = tuple(sorted({finding.category for finding in scan_result.findings}))
@@ -84,40 +120,39 @@ class ReviewService:
                 source_id=source.source_id,
                 revision_id=source.revision_id,
                 privacy_status=scan_result.status.value,
-                duration_ms=scan_ms,
             )
             raise PrivacyBlockedError(categories=categories)
 
         run_id = f"run-{uuid.uuid4().hex[:16]}"
-        warnings: list[ProcessingWarning] = []
-        processing_status = ProcessingStatus.OK
+        initial_warnings: list[ProcessingWarning] = []
+        initial_status = ProcessingStatus.OK
 
         if scan_result.status in (
             PrivacyScanStatus.SKIPPED_DISABLED,
             PrivacyScanStatus.UNAVAILABLE,
         ):
-            # Truthful status: never claim full privacy verification succeeded when skipped/absent.
-            processing_status = ProcessingStatus.PARTIAL
+            initial_status = ProcessingStatus.PARTIAL
             if scan_result.warning_code is not None:
-                warnings.append(
+                initial_warnings.append(
                     ProcessingWarning(
                         code=scan_result.warning_code,
                         message=scan_result.message,
                     )
                 )
 
-        total_ms = round((time.perf_counter() - start) * 1000.0, 3)
+        routing_policy = RoutingPolicy(enable_local_llm=self._settings.enable_local_llm)
 
-        response = ReviewResponse(
+        response = await asyncio.to_thread(
+            run_review_pipeline,
             run_id=run_id,
-            source_id=source.source_id,
-            source_revision_id=source.revision_id,
-            status=processing_status,
-            warnings=tuple(warnings),
-            processing_metrics=ProcessingMetrics(
-                total_ms=total_ms,
-                stage_timings_ms={"privacy_scan": scan_ms},
-            ),
+            source=source,
+            reference_date=request.reference_date,
+            initial_warnings=tuple(initial_warnings),
+            initial_status=initial_status,
+            checklists=self._checklists,
+            routing_policy=routing_policy,
+            ollama_runtime=self._ollama_runtime,
+            metrics=metrics,
         )
 
         log_safe_event(
@@ -131,6 +166,6 @@ class ReviewService:
             processing_status=response.status.value,
             privacy_status=scan_result.status.value,
             warning_count=len(response.warnings),
-            duration_ms=total_ms,
+            duration_ms=response.processing_metrics.total_ms,
         )
         return response

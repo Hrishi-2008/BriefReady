@@ -14,11 +14,13 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.api.reviews import router as reviews_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, log_safe_event
+from app.pipeline import EvidenceCoverageError, PipelinePreprocessingError
 from app.privacy.adapter import PrivacyScanner, build_privacy_scanner
 from app.schemas import ErrorCode, ErrorFieldDetail, ErrorResponse
 from app.schemas.source import ContractBase
 from app.services.review_service import (
     PrivacyBlockedError,
+    RateLimitedError,
     RequestTooLongError,
     ReviewService,
 )
@@ -240,6 +242,57 @@ def create_app(
             error_code=ErrorCode.PAYLOAD_TOO_LARGE,
             message=f"approved_text exceeds configured limit of {exc.max_chars} characters.",
             correlation_id=cid,
+        )
+
+    @application.exception_handler(RateLimitedError)
+    async def handle_rate_limited(request: Request, _exc: RateLimitedError) -> JSONResponse:
+        cid = getattr(request.state, "correlation_id", _resolve_correlation_id(None))
+        return _error_json_response(
+            status_code=429,
+            error_code=ErrorCode.RATE_LIMITED,
+            message="Too many concurrent reviews. Please retry shortly.",
+            correlation_id=cid,
+            retryable=True,
+        )
+
+    @application.exception_handler(PipelinePreprocessingError)
+    async def handle_preprocessing_error(
+        request: Request, _exc: PipelinePreprocessingError
+    ) -> JSONResponse:
+        cid = getattr(request.state, "correlation_id", _resolve_correlation_id(None))
+        log_safe_event(
+            logger,
+            logging.ERROR,
+            "preprocessing_error",
+            correlation_id=cid,
+            error_code=ErrorCode.PREPROCESSING_ERROR.value,
+            status_code=500,
+        )
+        return _error_json_response(
+            status_code=500,
+            error_code=ErrorCode.PREPROCESSING_ERROR,
+            message="Linguistic preprocessing failed; no brief was generated.",
+            correlation_id=cid,
+            retryable=True,
+        )
+
+    @application.exception_handler(EvidenceCoverageError)
+    async def handle_coverage_error(request: Request, _exc: EvidenceCoverageError) -> JSONResponse:
+        cid = getattr(request.state, "correlation_id", _resolve_correlation_id(None))
+        log_safe_event(
+            logger,
+            logging.ERROR,
+            "evidence_coverage_error",
+            correlation_id=cid,
+            error_code=ErrorCode.RESPONSE_SCHEMA_INVALID.value,
+            status_code=500,
+        )
+        return _error_json_response(
+            status_code=500,
+            error_code=ErrorCode.RESPONSE_SCHEMA_INVALID,
+            message="Generated brief failed evidence integrity checks.",
+            correlation_id=cid,
+            retryable=False,
         )
 
     @application.exception_handler(TimeoutError)

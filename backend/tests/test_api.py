@@ -49,9 +49,10 @@ def test_post_review_valid_returns_ephemeral_partial_when_presidio_absent() -> N
     # Truthful state: full PII scan (Presidio) is not installed yet.
     assert parsed.status == ProcessingStatus.PARTIAL
     assert [w.code for w in parsed.warnings] == [WarningCode.PRIVACY_SCAN_UNAVAILABLE]
-    assert parsed.claims == ()
-    assert parsed.deliverables == ()
-    assert parsed.questions == ()
+    # Stage 13 wires the full pipeline so real claims/deliverables/questions are returned.
+    assert len(parsed.claims) >= 1
+    assert len(parsed.deliverables) >= 1
+    assert len(parsed.questions) >= 1
 
 
 def test_post_review_clean_scanner_returns_ok() -> None:
