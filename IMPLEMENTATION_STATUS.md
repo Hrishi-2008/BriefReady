@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 13 commit (`c359bda` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 14 commit (`d3c7ee5` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 14 complete — awaiting user go-ahead for Stage 15.
+- **Active stage:** All 15 stages implemented — final audit complete (local prototype verified; Docker/Playwright-Chromium/Ollama host-tool checks honestly noted as deferred).
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -43,7 +43,30 @@
 | **12** | Frontend review workspace and editing | **PASS** | Strict TS API types, `AbortController` API client, single `reviewReducer` (immutable source, revision bump, stale-response rejection, undo/redo, `freelancer_edit`/`not_client_confirmed`), Unicode-safe `SourceHighlighter` (no `dangerouslySetInnerHTML`), Clipboard fallback, responsive CSS, 8/8 Vitest tests, ESLint/Prettier/build PASS, Playwright specs listed (Chromium download pending for live E2E run). |
 | **13** | End-to-end integration and failure-path hardening | **PASS** | `pipeline.py` orchestrates full ordered flow over single spaCy parse; `observability/metrics.py` records safe timings/counts; `ReviewService` runs off-loop via `asyncio.to_thread` with semaphore (`429`) & timeout (`504`); typed `PREPROCESSING_ERROR` & `RESPONSE_SCHEMA_INVALID`; Ollama-off/unavailable fallback verified; `139` backend + `8` frontend tests + live E2E `curl.exe` pass. |
 | **14** | Evaluation benchmark, quality tuning and regression lock | **PASS** | 48-example dataset (36 `dev` + 12 unseen `holdout`, zero `group_id` leakage), reproducible `runner.py`, `benchmark_results.json`, `docs/evaluation-report.md`, and release-blocker regression suite verified: `0` blockers, `100%` confirmed evidence coverage, `0` forbidden questions, `0` LLM/NLI calls, ~`6.6–9.0 ms` steady-state mean (`145 passed`, Ruff clean). |
-| **15** | Packaging, deployment and final acceptance | Pending | — |
+| **15** | Packaging, deployment and final acceptance | **PASS (local)** | Non-root Dockerfiles, Nginx config, `docker-compose.yml` (optional `ollama` profile), `.dockerignore`, full docs (`README.md`, `setup.md`, `security-privacy.md`, `known-limitations.md`, `demo-script.md`), hygiene audit clean, `uv sync --frozen` + `145` backend tests + live API demo + `npm ci` + `8` frontend tests + build PASS. Docker runtime & live Playwright Chromium checks unexecuted on this host (tools not installed). |
+
+---
+
+## Stage 15 Completion Report
+
+- **Stage and scope:** Stage 15 — Non-root Docker packaging with optional `ollama` profile, complete operational/privacy/limitations/demo documentation, code-hygiene audit, and clean-install verification across backend and frontend. No unrequested DB, auth, messaging, or cloud inference added.
+- **Changed files:**
+  - `.dockerignore` (created).
+  - `docker/Dockerfile.backend`, `docker/Dockerfile.frontend`, `docker/nginx.conf`, `docker-compose.yml` (created) — Non-root users, read-only root filesystems, health checks, pinned image tags, CPU/memory limits, `no-new-privileges:true`, optional `ollama` profile with zero host port exposure.
+  - `README.md` (updated) — Architecture diagram, quickstart, Docker usage, tests, and demo link.
+  - `docs/setup.md`, `docs/security-privacy.md`, `docs/known-limitations.md`, `docs/demo-script.md` (created).
+  - `IMPLEMENTATION_STATUS.md` (updated) — Final stage tracker & Stage 15 report.
+- **Dependencies added:** None.
+- **Validation commands & results:**
+  - Hygiene scan across `backend/app` and `frontend/src`: zero `TODO`, `FIXME`, `console.log()`, or real `.env` files (only CLI stdout `print()` in `evaluation/runner.py` `__main__` and JSDoc mention of `dangerouslySetInnerHTML`).
+  - Backend: `uv sync --frozen --dev` (74 packages), `uv run ruff format --check .` (84 formatted), `uv run ruff check .` (PASS), `uv run python -m pytest -q` (**145 passed in 10.20s**, 0 warnings), live `GET /health` (`ok`), live demo `POST /api/v1/reviews` (`HTTP 200`).
+  - Frontend: `npm ci` (230 audited, 0 vulnerabilities), `npm run lint` (PASS), `npm run format:check` (PASS), `npm run test -- --run` (**8 passed**), `npm run build` (**212ms**), `npx playwright test --list` (3 tests listed).
+- **Unexecuted checks (honest disclosure — tools absent on this host):**
+  - `docker compose config` and `docker compose up --build` (Docker is not installed locally).
+  - Live `npx playwright test` (Chromium binaries not yet downloaded; run `npx playwright install chromium`).
+  - Live `Ollama` cold/warm latency benchmark (Ollama is not installed locally).
+- **Known limitations:** Documented in full in `docs/known-limitations.md`.
+- **Gate decision:** **PASS (local prototype verified; container & live Chromium checks deferred to a host with Docker/Playwright browsers)**.
 
 ---
 
