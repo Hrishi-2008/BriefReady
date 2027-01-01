@@ -20,6 +20,8 @@ def get_review_service(request: Request) -> ReviewService:
         400: {"model": ErrorResponse, "description": "Invalid request or privacy block"},
         413: {"model": ErrorResponse, "description": "Payload too large"},
         422: {"model": ErrorResponse, "description": "Validation error"},
+        502: {"model": ErrorResponse, "description": "LLM returned invalid JSON or schema"},
+        503: {"model": ErrorResponse, "description": "LLM not configured or unreachable"},
         504: {"model": ErrorResponse, "description": "Processing timeout"},
         500: {"model": ErrorResponse, "description": "Internal error"},
     },

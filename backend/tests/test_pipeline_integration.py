@@ -1,5 +1,6 @@
 """Stage 13 end-to-end pipeline integration and failure-path hardening tests."""
 
+import json
 import logging
 from datetime import UTC, datetime
 
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.decision.routing_types import RoutingPolicy
+from app.llm.extractor_client import LLMExtractorClient
 from app.llm.local_runtime import OllamaConfig, OllamaLocalRuntime
 from app.main import create_app
 from app.pipeline import PipelinePreprocessingError, run_review_pipeline
@@ -30,7 +32,57 @@ def test_full_api_demo_request_end_to_end_and_no_raw_text_logged(
         "Build up to five pages. We have a shop. Leave it out. "
         "Launch ASAP. We will send the photos."
     )
-    app = create_app(settings=Settings(app_env="test"))
+    fake_payload = {
+        "project_type": "website",
+        "business_or_audience": None,
+        "items": [
+            {
+                "type": "requirement",
+                "owner": "builder",
+                "label": "Build up to five pages",
+                "exact_quote": "Build up to five pages.",
+            },
+            {
+                "type": "context",
+                "owner": "unknown",
+                "label": "Has a shop",
+                "exact_quote": "We have a shop.",
+            },
+            {
+                "type": "exclusion",
+                "owner": "builder",
+                "label": "Leave it out",
+                "exact_quote": "Leave it out.",
+            },
+            {
+                "type": "undecided",
+                "owner": "unknown",
+                "label": "Launch ASAP",
+                "exact_quote": "Launch ASAP.",
+            },
+            {
+                "type": "client_input",
+                "owner": "client",
+                "label": "Photos",
+                "exact_quote": "We will send the photos.",
+            },
+        ],
+    }
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(fake_payload)}}]},
+        )
+
+    fake_llm = LLMExtractorClient(
+        provider="openai_compatible",
+        base_url="https://example.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(settings=Settings(app_env="test"), llm_extractor=fake_llm)
 
     with caplog.at_level(logging.INFO, logger="briefready"):
         response = TestClient(app).post(
@@ -45,17 +97,17 @@ def test_full_api_demo_request_end_to_end_and_no_raw_text_logged(
     assert response.status_code == 200
     parsed = ReviewResponse.model_validate_json(response.text)
 
-    # Full pipeline ran with zero ML/LLM invocations.
+    # Single-call LLM extraction ran with zero NLI invocations.
     assert parsed.processing_metrics.nli_invocations == 0
-    assert parsed.processing_metrics.llm_invocations == 0
+    assert parsed.processing_metrics.llm_invocations == 1
     assert parsed.processing_metrics.extracted_claims == 5
-    assert "preprocess" in parsed.processing_metrics.stage_timings_ms
+    assert "llm_extract" in parsed.processing_metrics.stage_timings_ms
     assert "verify" in parsed.processing_metrics.stage_timings_ms
     assert "assemble" in parsed.processing_metrics.stage_timings_ms
 
     # Grounded outputs properly separated.
     assert len(parsed.deliverables) == 1
-    assert "up to five pages" in parsed.deliverables[0].constraints
+    assert "up to five pages" in parsed.deliverables[0].label.lower()
     assert any("photos" in item.text.lower() for item in parsed.brief.client_responsibilities)
     assert any("leave it out" in item.text.lower() for item in parsed.brief.exclusions)
     assert not any("payment" in q.text.lower() for q in parsed.questions)
@@ -135,14 +187,40 @@ def test_concurrency_saturation_returns_429() -> None:
 
 def test_relative_date_without_reference_emits_warning_and_no_guessed_date() -> None:
     text = "Launch next Friday."
-    app = create_app(settings=Settings(app_env="test"))
+    fake_payload = {
+        "project_type": None,
+        "business_or_audience": None,
+        "items": [
+            {
+                "type": "constraint",
+                "owner": "unknown",
+                "label": "Launch next Friday",
+                "exact_quote": "Launch next Friday.",
+            }
+        ],
+    }
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(fake_payload)}}]},
+        )
+
+    fake_llm = LLMExtractorClient(
+        provider="openai_compatible",
+        base_url="https://example.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(settings=Settings(app_env="test"), llm_extractor=fake_llm)
     response = TestClient(app).post(
         "/api/v1/reviews",
         json={"source_id": "src-rel", "revision_id": "rev-1", "approved_text": text},
     )
     assert response.status_code == 200
     parsed = ReviewResponse.model_validate_json(response.text)
-    assert any(w.code == WarningCode.REFERENCE_DATE_MISSING for w in parsed.warnings)
+    assert any("next friday" in q.text.lower() for q in parsed.questions)
     assert all(claim.normalized_date is None for claim in parsed.claims)
 
 

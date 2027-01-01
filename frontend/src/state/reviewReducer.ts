@@ -299,6 +299,11 @@ export function reviewReducer(state: ReviewState, action: ReviewAction): ReviewS
       return {
         ...state,
         phase: 'error',
+        response: null,
+        workingCopy: null,
+        past: [],
+        future: [],
+        activeHighlightSpanIds: [],
         errorMessage: action.message,
         errorCode: action.errorCode,
         correlationId: action.correlationId,

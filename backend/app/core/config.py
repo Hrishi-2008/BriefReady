@@ -39,7 +39,16 @@ class Settings(BaseSettings):
     privacy_scan_enabled: bool = True
     presidio_enabled: bool = False
 
-    # Optional local-only Ollama settings (disabled by default; no cloud fallback).
+    # Single-call LLM extraction configuration (provider-agnostic via env vars).
+    # Supports "openai_compatible" (OpenAI, Gemini OpenAI endpoint, Groq, OpenRouter, etc.)
+    # and "ollama" (local /api/generate). No fallback to phrase rules on failure.
+    llm_provider: Literal["openai_compatible", "ollama"] = "openai_compatible"
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_timeout_seconds: float = Field(default=20.0, gt=0.0, le=60.0)
+
+    # Legacy optional local-only Ollama settings (kept for backwards compatibility).
     enable_local_llm: bool = False
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = ""

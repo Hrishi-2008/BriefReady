@@ -7,10 +7,9 @@ from datetime import UTC, datetime
 
 from app.core.config import Settings
 from app.core.logging import log_safe_event
-from app.decision.routing_types import RoutingPolicy
-from app.llm.local_runtime import OllamaConfig, OllamaLocalRuntime
+from app.llm.extractor_client import LLMExtractorClient
+from app.llm_pipeline import run_llm_review_pipeline
 from app.observability.metrics import MetricsCollector
-from app.pipeline import run_review_pipeline
 from app.privacy.adapter import PrivacyScanner, PrivacyScanStatus
 from app.requirements.missing_decisions import load_all_checklists
 from app.requirements.models import ChecklistDefinition
@@ -54,23 +53,18 @@ class ReviewService:
         settings: Settings,
         privacy_scanner: PrivacyScanner,
         checklists: dict[str, ChecklistDefinition] | None = None,
-        ollama_runtime: OllamaLocalRuntime | None = None,
+        llm_extractor: LLMExtractorClient | None = None,
     ) -> None:
         self._settings = settings
         self._privacy_scanner = privacy_scanner
         self._checklists = checklists if checklists is not None else load_all_checklists()
         self._semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
-        self._ollama_runtime = ollama_runtime or OllamaLocalRuntime(
-            OllamaConfig(
-                enabled=settings.enable_local_llm,
-                # Only validate custom OLLAMA_BASE_URL when local LLM is actually enabled.
-                base_url=(
-                    settings.ollama_base_url
-                    if settings.enable_local_llm
-                    else "http://127.0.0.1:11434"
-                ),
-                model=settings.ollama_model if settings.enable_local_llm else "",
-            )
+        self._llm_extractor = llm_extractor or LLMExtractorClient(
+            provider=settings.llm_provider,
+            base_url=settings.llm_base_url,
+            api_key=settings.llm_api_key,
+            model=settings.llm_model,
+            timeout_seconds=settings.llm_timeout_seconds,
         )
 
     async def create_review(self, request: ReviewRequest, *, correlation_id: str) -> ReviewResponse:
@@ -145,18 +139,13 @@ class ReviewService:
                     )
                 )
 
-        routing_policy = RoutingPolicy(enable_local_llm=self._settings.enable_local_llm)
-
         response = await asyncio.to_thread(
-            run_review_pipeline,
+            run_llm_review_pipeline,
             run_id=run_id,
             source=source,
-            reference_date=request.reference_date,
+            llm_extractor=self._llm_extractor,
             initial_warnings=tuple(initial_warnings),
             initial_status=initial_status,
-            checklists=self._checklists,
-            routing_policy=routing_policy,
-            ollama_runtime=self._ollama_runtime,
             metrics=metrics,
         )
 

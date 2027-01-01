@@ -73,7 +73,43 @@ def test_api_blocks_suspected_secrets_without_echoing_or_logging(
 
 
 def test_disabled_privacy_scan_returns_partial_with_skipped_warning() -> None:
-    app = create_app(settings=Settings(app_env="test", privacy_scan_enabled=False))
+    import json
+
+    import httpx
+
+    from app.llm.extractor_client import LLMExtractorClient
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "project_type": "website",
+                                    "business_or_audience": None,
+                                    "items": [],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    fake_llm = LLMExtractorClient(
+        provider="openai_compatible",
+        base_url="https://example.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(
+        settings=Settings(app_env="test", privacy_scan_enabled=False),
+        llm_extractor=fake_llm,
+    )
     response = TestClient(app).post(
         "/api/v1/reviews",
         json={

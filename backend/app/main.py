@@ -14,6 +14,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.api.reviews import router as reviews_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, log_safe_event
+from app.llm.extractor_client import LLMExtractionError, LLMExtractorClient
 from app.pipeline import EvidenceCoverageError, PipelinePreprocessingError
 from app.privacy.adapter import PrivacyScanner, build_privacy_scanner
 from app.schemas import ErrorCode, ErrorFieldDetail, ErrorResponse
@@ -180,7 +181,10 @@ class BodySizeLimitMiddleware:
 
 
 def create_app(
-    *, settings: Settings | None = None, privacy_scanner: PrivacyScanner | None = None
+    *,
+    settings: Settings | None = None,
+    privacy_scanner: PrivacyScanner | None = None,
+    llm_extractor: LLMExtractorClient | None = None,
 ) -> FastAPI:
     """Create and configure the BriefReady FastAPI application."""
     cfg = settings or get_settings()
@@ -194,10 +198,14 @@ def create_app(
     application = FastAPI(
         title="BriefReady API",
         version="0.1.0",
-        description="Deterministic-first requirement clarification API.",
+        description="Single-call LLM extraction with deterministic evidence verification API.",
     )
     application.state.settings = cfg
-    application.state.review_service = ReviewService(settings=cfg, privacy_scanner=scanner)
+    application.state.review_service = ReviewService(
+        settings=cfg,
+        privacy_scanner=scanner,
+        llm_extractor=llm_extractor,
+    )
 
     # Order matters (last added = outermost): SecurityHeaders -> CORS -> BodySizeLimit.
     application.add_middleware(BodySizeLimitMiddleware, max_body_bytes=cfg.max_body_bytes)
@@ -253,6 +261,27 @@ def create_app(
             message="Too many concurrent reviews. Please retry shortly.",
             correlation_id=cid,
             retryable=True,
+        )
+
+    @application.exception_handler(LLMExtractionError)
+    async def handle_llm_extraction_error(
+        request: Request, exc: LLMExtractionError
+    ) -> JSONResponse:
+        cid = getattr(request.state, "correlation_id", _resolve_correlation_id(None))
+        log_safe_event(
+            logger,
+            logging.ERROR,
+            "llm_extraction_error",
+            correlation_id=cid,
+            error_code=exc.error_code.value,
+            status_code=exc.status_code,
+        )
+        return _error_json_response(
+            status_code=exc.status_code,
+            error_code=exc.error_code,
+            message=exc.message,
+            correlation_id=cid,
+            retryable=exc.retryable,
         )
 
     @application.exception_handler(PipelinePreprocessingError)

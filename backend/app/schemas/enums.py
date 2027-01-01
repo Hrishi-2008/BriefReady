@@ -162,6 +162,8 @@ class ErrorCode(StrEnum):
     PRIVACY_BLOCKED = "privacy_blocked"
     RATE_LIMITED = "rate_limited"
     PREPROCESSING_ERROR = "preprocessing_error"
+    LLM_UNAVAILABLE = "llm_unavailable"
+    LLM_INVALID_OUTPUT = "llm_invalid_output"
     PROCESSING_TIMEOUT = "processing_timeout"
     RESPONSE_SCHEMA_INVALID = "response_schema_invalid"
     NOT_FOUND = "not_found"

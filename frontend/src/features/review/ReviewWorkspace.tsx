@@ -345,7 +345,13 @@ export function ReviewWorkspace({
             {state.phase === 'error' && state.errorMessage && (
               <div className="callout callout--error" role="alert">
                 <strong>
-                  {state.errorCode === 'privacy_blocked' ? 'Redaction required' : 'Error'}:
+                  {state.errorCode === 'privacy_blocked'
+                    ? 'Redaction required'
+                    : state.errorCode === 'llm_unavailable' ||
+                        state.errorCode === 'llm_invalid_output'
+                      ? 'Model extraction failed'
+                      : 'Error'}
+                  :
                 </strong>{' '}
                 {state.errorMessage}
                 {state.correlationId && (

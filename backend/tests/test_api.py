@@ -1,15 +1,47 @@
 """API boundary tests for POST /api/v1/reviews, CORS, limits, and safe errors."""
 
+import json
 import logging
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.llm.extractor_client import LLMExtractorClient
 from app.main import create_app
 from app.privacy.adapter import PrivacyScanResult, PrivacyScanStatus
 from app.schemas import ErrorCode, ErrorResponse, ProcessingStatus, ReviewResponse, WarningCode
+
+
+def _fake_llm(text: str = "Build up to five pages. Launch ASAP.") -> LLMExtractorClient:
+    payload = {
+        "project_type": "website",
+        "business_or_audience": None,
+        "items": [
+            {
+                "type": "requirement",
+                "owner": "builder",
+                "label": text[:80],
+                "exact_quote": text,
+            }
+        ],
+    }
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(payload)}}]},
+        )
+
+    return LLMExtractorClient(
+        provider="openai_compatible",
+        base_url="https://example.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+        transport=httpx.MockTransport(handler),
+    )
 
 
 def _valid_payload(text: str = "Build up to five pages. Launch ASAP.") -> dict[str, object]:
@@ -26,7 +58,8 @@ def test_post_review_valid_returns_ephemeral_partial_when_presidio_absent() -> N
             app_env="test",
             privacy_scan_enabled=True,
             presidio_enabled=False,
-        )
+        ),
+        llm_extractor=_fake_llm(),
     )
     client = TestClient(app)
     response = client.post(
@@ -65,7 +98,11 @@ def test_post_review_clean_scanner_returns_ok() -> None:
                 message="Clean.",
             )
 
-    app = create_app(settings=Settings(app_env="test"), privacy_scanner=FakeCleanScanner())
+    app = create_app(
+        settings=Settings(app_env="test"),
+        privacy_scanner=FakeCleanScanner(),
+        llm_extractor=_fake_llm(),
+    )
     response = TestClient(app).post("/api/v1/reviews", json=_valid_payload())
     assert response.status_code == 200
     parsed = ReviewResponse.model_validate_json(response.text)
@@ -147,7 +184,7 @@ def test_cors_allows_configured_origin_and_forbids_wildcard_in_production() -> N
 
 
 def test_unsafe_correlation_id_is_replaced() -> None:
-    app = create_app(settings=Settings(app_env="test"))
+    app = create_app(settings=Settings(app_env="test"), llm_extractor=_fake_llm())
     response = TestClient(app).post(
         "/api/v1/reviews",
         json=_valid_payload(),
@@ -177,7 +214,30 @@ def test_unhandled_exception_returns_safe_500_without_leaking_details() -> None:
 def test_revision_ids_are_preserved_without_cross_request_persistence(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    app = create_app(settings=Settings(app_env="test"))
+    def handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {"project_type": None, "business_or_audience": None, "items": []}
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    fake = LLMExtractorClient(
+        provider="openai_compatible",
+        base_url="https://example.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(settings=Settings(app_env="test"), llm_extractor=fake)
     client = TestClient(app)
 
     with caplog.at_level(logging.INFO, logger="briefready"):
