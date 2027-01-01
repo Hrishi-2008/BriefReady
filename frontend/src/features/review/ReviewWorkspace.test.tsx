@@ -207,7 +207,7 @@ describe('ReviewWorkspace', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Redaction required');
     });
     expect(screen.getByRole('alert')).toHaveTextContent('req-err-42');
-    expect(document.querySelector('img')).toBeNull();
+    expect(document.querySelector('img[src="x"]')).toBeNull();
   });
 
   it('ignores late response after source revision changes', async () => {

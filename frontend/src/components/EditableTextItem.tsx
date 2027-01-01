@@ -1,4 +1,5 @@
 import type { ConfirmationStatus, EditorType } from '../types/api.ts';
+import { QuoteIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
 interface EditableTextItemProps {
@@ -29,12 +30,17 @@ export function EditableTextItem({
   onHighlight,
 }: EditableTextItemProps) {
   return (
-    <div className="record-card">
+    <div className={`record-card ${origin === 'freelancer_edit' ? 'record-card--edited' : ''}`}>
       <div className="record-card__header">
         <StatusBadge status={status} origin={origin} />
         {evidenceSpanIds.length > 0 && (
-          <button type="button" className="link-btn" onClick={() => onHighlight(evidenceSpanIds)}>
-            Highlight quote
+          <button
+            type="button"
+            className="link-inline"
+            onClick={() => onHighlight(evidenceSpanIds)}
+          >
+            <QuoteIcon />
+            <span>Highlight quote</span>
           </button>
         )}
       </div>
@@ -60,14 +66,20 @@ export function EditableTextItem({
       )}
 
       {constraints.length > 0 && (
-        <p className="record-constraints">
-          <strong>Constraints:</strong> {constraints.join(' · ')}
-        </p>
+        <div className="constraint-row" aria-label="Preserved constraints">
+          <span className="mono-label">Constraints</span>
+          {constraints.map((constraint, index) => (
+            <span key={`${constraint}-${String(index)}`} className="constraint-chip">
+              {constraint}
+            </span>
+          ))}
+        </div>
       )}
 
       {quotes.length > 0 && (
         <blockquote className="record-quote" aria-label="Original client quote">
-          <span className="record-quote__label">Source quote:</span> “{quotes.join(' ')}”
+          <span className="record-quote__label">Source</span>
+          <span className="record-quote__text">“{quotes.join(' ')}”</span>
         </blockquote>
       )}
     </div>

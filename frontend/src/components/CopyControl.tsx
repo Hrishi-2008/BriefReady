@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { copyTextSafely } from '../utils/clipboard.ts';
+import { CheckIcon, CopyIcon } from './Icons.tsx';
 
 interface CopyControlProps {
   label: string;
@@ -29,12 +30,13 @@ export function CopyControl({ label, getText, variant = 'subtle' }: CopyControlP
     <span className="copy-control">
       <button
         type="button"
-        className={variant === 'primary' ? 'btn btn--primary' : 'btn btn--subtle'}
+        className={variant === 'primary' ? 'pill pill--sm' : 'btn btn--subtle btn--sm'}
         onClick={() => {
           void handleCopy();
         }}
       >
-        {buttonLabel}
+        {feedback === 'copied' ? <CheckIcon /> : <CopyIcon />}
+        <span>{buttonLabel}</span>
       </button>
       {feedback === 'copied' && (
         <span className="sr-only" role="status" aria-live="polite">
@@ -55,7 +57,7 @@ export function CopyControl({ label, getText, variant = 'subtle' }: CopyControlP
           />
           <button
             type="button"
-            className="btn btn--subtle"
+            className="btn btn--subtle btn--sm"
             onClick={() => {
               setFeedback('idle');
               setFallbackText('');
