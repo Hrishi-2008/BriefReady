@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 06 commit (`abce6af` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 07 commit (`2dc1f43` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 07 complete — awaiting user go-ahead for Stage 08.
+- **Active stage:** Stage 08 complete — awaiting user go-ahead for Stage 09.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -36,7 +36,7 @@
 | **05** | NLP preprocessing and source index | **PASS** | `spaCy 3.8.21` + `en_core_web_sm 3.8.0` pinned in `uv.lock`; lazy singleton loader, immutable Unicode `SourceIndex`, single-parse `preprocessing.py`, and 19 new NLP tests verified (`67 passed`, 0 warnings, Ruff clean). |
 | **06** | Candidate requirement extraction | **PASS** | `dateparser 1.5.1` pinned; deterministic extractors (`dates_amounts`, `intent_scope`, `entities_actions`, `extractor`, `patterns/domain_patterns`) reuse single spaCy parse; golden fixtures and 22 new tests verified (`89 passed`, 0 warnings, Ruff clean). |
 | **07** | Requirement normalization, duplicates, conflicts and checklist gaps | **PASS** | `rapidfuzz 4.0.1` + explicit `pyyaml 6.0.5`; normalization, conservative RapidFuzz duplicate checks, deterministic conflict/correction detection, 4 validated YAML checklists (with exclusion suppression & cycle checks), dependency map, and 12 new tests verified (`101 passed`, 0 warnings, Ruff clean). |
-| **08** | Selective semantic models and decision routing | Pending | — |
+| **08** | Selective semantic models and decision routing | **PASS** | Deterministic-first claim router, typed `RoutingPolicy`/outcomes/reason codes, injectable optional `SemanticSimilarityProvider` & `NLIProvider` protocols with truthful unavailable fallbacks (no heavy ML deps installed), pair caps, and 7 new tests verified (`108 passed`, 0 warnings, Ruff clean). |
 | **09** | Ollama local LLM adapter for difficult clauses | Pending | — |
 | **10** | Independent evidence verification and status gates | Pending | — |
 | **11** | Deterministic brief, checklist and question assembly | Pending | — |
@@ -44,6 +44,33 @@
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 08 Completion Report
+
+- **Stage and scope:** Stage 08 — Per-claim deterministic-first decision router, typed routing outcomes and reason codes, configurable `RoutingPolicy` trial defaults, injectable optional `SemanticSimilarityProvider` and `NLIProvider` interfaces with truthful `Unavailable*` default adapters, pair capping, invocation/timing metrics, and safe failure fallbacks (`unavailable`, `timeout`, `invalid_output`, `memory_error`). No heavy ML packages (`torch`, `transformers`, `sentence-transformers`) installed — not justified before Stage 14 benchmarks.
+- **Changed files:**
+  - `backend/app/decision/__init__.py`, `routing_types.py`, `rules.py`, `router.py` (created).
+  - `backend/app/models/__init__.py`, `interfaces.py` (created) — Injectable specialist model protocols and truthful unavailable defaults.
+  - `backend/tests/decision/__init__.py`, `test_router.py` (created) — 7 new tests (108 total).
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 08 completion.
+- **Dependencies added:** None (zero heavy ML packages, cloud APIs, or vector DBs).
+- **Validation commands & results:**
+  - `uv run ruff format --check .` → `57 files already formatted`
+  - `uv run ruff check .` → `All checks passed!`
+  - `uv run python -m pytest -q` → `108 passed in 6.21s` (0 warnings).
+- **Key behaviors verified:**
+  - Routine explicit requests cause `0` semantic, `0` NLI, and `0` LLM calls.
+  - Vague timing (`"Launch ASAP."`) routes deterministically to `UNCLEAR` with `0` LLM calls.
+  - Ambiguous references queue in `eligible_llm_claim_ids` only when `enable_local_llm=True` (otherwise `UNCLEAR`).
+  - Unresolved conflicts block `DETERMINISTIC_ACCEPTED`.
+  - NLI pair caps are enforced and NLI results remain advisory only.
+  - Timeout, memory error, exception, and unavailable model states degrade cleanly to `TECHNICAL_FAILURE` + warning without affecting deterministic claims.
+- **Known limitations / notes:**
+  - Thresholds in `RoutingPolicy` are starting trial defaults only and must be tuned against Stage 14 labelled evaluation (never holdout).
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 
