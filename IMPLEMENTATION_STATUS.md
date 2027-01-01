@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 04 commit (`72afdd1` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 05 commit (`d0db963` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 05 complete — awaiting user go-ahead for Stage 06.
+- **Active stage:** Stage 06 complete — awaiting user go-ahead for Stage 07.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -34,7 +34,7 @@
 | **03** | Domain model and API contracts | **PASS** | Strict immutable Pydantic v2 schemas (`enums`, `source`, `claims`, `decisions`, `review`), `docs/api-contract.md`, and 29 passing pytest/Hypothesis contract tests verified; Ruff clean and JSON/OpenAPI schemas valid. |
 | **04** | Backend API shell, request lifecycle and privacy boundary | **PASS** | `POST /api/v1/reviews`, `Settings`, allowlisted safe JSON logger, truthful privacy adapter, byte-cap (`413`), CORS, security headers, correlation ID, and safe error handlers verified; 48 tests pass, Ruff clean, live `curl.exe` smoke checks pass. |
 | **05** | NLP preprocessing and source index | **PASS** | `spaCy 3.8.21` + `en_core_web_sm 3.8.0` pinned in `uv.lock`; lazy singleton loader, immutable Unicode `SourceIndex`, single-parse `preprocessing.py`, and 19 new NLP tests verified (`67 passed`, 0 warnings, Ruff clean). |
-| **06** | Candidate requirement extraction | Pending | — |
+| **06** | Candidate requirement extraction | **PASS** | `dateparser 1.5.1` pinned; deterministic extractors (`dates_amounts`, `intent_scope`, `entities_actions`, `extractor`, `patterns/domain_patterns`) reuse single spaCy parse; golden fixtures and 22 new tests verified (`89 passed`, 0 warnings, Ruff clean). |
 | **07** | Requirement normalization, duplicates, conflicts and checklist gaps | Pending | — |
 | **08** | Selective semantic models and decision routing | Pending | — |
 | **09** | Ollama local LLM adapter for difficult clauses | Pending | — |
@@ -44,6 +44,34 @@
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 06 Completion Report
+
+- **Stage and scope:** Stage 06 — Candidate requirement extraction reusing the single parsed spaCy `Doc` and `SourceIndex` from Stage 05. Separate extractors for actor/action/object + grammatical ownership, regex + `Decimal` amounts/ranges/currencies + `dateparser` (strictly gated on explicit `reference_date`), and intent/polarity/phase/modality/conditions/pronoun-ambiguity. No embeddings, NLI, or LLM calls added.
+- **Changed files:**
+  - `backend/pyproject.toml`, `backend/uv.lock` (updated) — Added `dateparser==1.5.1`.
+  - `backend/app/nlp/patterns/__init__.py`, `backend/app/nlp/patterns/domain_patterns.py` (created) — Curated word numbers, currency map, units, builder/client verbs & subjects, vague timing, date phrases, exclusion/negation/exception/condition/phase/modality patterns.
+  - `backend/app/nlp/dates_amounts.py` (created) — `extract_amounts()` (`Decimal`, non-overlapping priority, ranges & qualifiers) and `extract_dates()` (`ASAP`/`quickly`/`soon` stay vague with `normalized_date=None`; `dateparser` called only with explicit `reference_date`; ISO dates parsed directly).
+  - `backend/app/nlp/intent_scope.py` (created) — `analyze_clause_intent()` preserving positive exception scope (`no login except for staff`), explicit exclusions (`NEGATIVE` + `EXCLUDED`), future/optional/conditional/preference states, and antecedent-aware pronoun ambiguity.
+  - `backend/app/nlp/entities_actions.py` (created) — `extract_actor_action_object()` reusing already-parsed spaCy tokens (`owner=CLIENT` for `"we will send the photos"` and existing-asset statements `"we have a shop"`, `owner=BUILDER` for builder/imperative verbs & scope constraints).
+  - `backend/app/nlp/extractor.py` (created) — `CandidateExtraction`, `ExtractionResult`, `extract_candidates()` keeping `extraction_confidence` strictly separate from `suggested_status`.
+  - `backend/data/fixtures/extraction_cases.json` (created) — 8 golden extraction cases.
+  - `backend/tests/nlp/test_extraction_dates_amounts.py`, `backend/tests/nlp/test_extraction_intent_scope.py`, `backend/tests/nlp/test_extraction_entities_actions.py` (created) — 22 new tests (89 total).
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 06 completion.
+- **Dependencies added (`backend/uv.lock`):** `dateparser==1.5.1` (plus `python-dateutil`, `pytz`, `regex`, `tzdata`, `tzlocal`). Zero `torch`, `transformers`, `sentence-transformers`, or `ollama`.
+- **Validation commands & results:**
+  - `uv run ruff format --check .` → `38 files already formatted`
+  - `uv run ruff check .` → `All checks passed!`
+  - `uv run python -m pytest -v` → `89 passed in 4.28s` (0 warnings).
+- **Bugs caught & fixed during Stage 06 testing:**
+  - Ensured explicit exclusions (`"Payments are out of scope."`) always carry `Polarity.NEGATIVE` even without a `not`/`no` token.
+  - Combined nested `if` in `intent_scope.py` to satisfy Ruff `SIM102`.
+- **Known limitations / notes:**
+  - `suggested_status` is a candidate proposal only; Stage 10 independent evidence verification remains authoritative for final `confirmed` status.
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 

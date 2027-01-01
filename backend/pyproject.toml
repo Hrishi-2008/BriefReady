@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "BriefReady FastAPI backend — deterministic-first requirement clarification API"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "dateparser>=1.5.1",
     "en-core-web-sm",
     "fastapi>=0.170.9",
     "pydantic>=2.14.4",

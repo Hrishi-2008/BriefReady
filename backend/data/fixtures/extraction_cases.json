@@ -1,0 +1,80 @@
+[
+  {
+    "id": "up_to_five_pages",
+    "text": "Build up to five pages.",
+    "expected": {
+      "owner": "builder",
+      "operator": "up_to",
+      "value": "5",
+      "unit": "pages",
+      "polarity": "positive",
+      "phase": "current",
+      "suggested_status": "confirmed"
+    }
+  },
+  {
+    "id": "under_inr_50000",
+    "text": "Budget is under INR 50,000.",
+    "expected": {
+      "operator": "under",
+      "value": "50000",
+      "currency": "INR",
+      "polarity": "positive",
+      "phase": "current"
+    }
+  },
+  {
+    "id": "no_login_except_staff",
+    "text": "No login except for staff.",
+    "expected": {
+      "owner": "builder",
+      "polarity": "negative",
+      "phase": "current",
+      "has_exception": true,
+      "exception_scope": "staff"
+    }
+  },
+  {
+    "id": "client_sends_photos",
+    "text": "We will send the photos.",
+    "expected": {
+      "owner": "client",
+      "action": "send",
+      "polarity": "positive",
+      "phase": "current"
+    }
+  },
+  {
+    "id": "launch_asap",
+    "text": "Launch ASAP.",
+    "expected": {
+      "is_vague_timing": true,
+      "normalized_date": null,
+      "suggested_status": "unclear"
+    }
+  },
+  {
+    "id": "not_required_blog",
+    "text": "A blog is not required.",
+    "expected": {
+      "polarity": "negative",
+      "phase": "excluded"
+    }
+  },
+  {
+    "id": "future_phase_2",
+    "text": "Add analytics in phase 2.",
+    "expected": {
+      "phase": "future",
+      "suggested_status": "inferred"
+    }
+  },
+  {
+    "id": "optional_dark_mode",
+    "text": "Dark mode is optional.",
+    "expected": {
+      "phase": "optional",
+      "suggested_status": "inferred"
+    }
+  }
+]
