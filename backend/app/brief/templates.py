@@ -15,17 +15,23 @@ from app.schemas import (
 )
 
 
+def _truncate(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return f"{text[: limit - 3].rstrip()}..."
+
+
 def _format_claim_text(claim: RequirementClaim, span_map: dict[str, EvidenceSpan]) -> str:
     """Render claim concisely from its verified exact quote (never invents wording)."""
     quotes = [
         span_map[sid].exact_quote.strip() for sid in claim.evidence_span_ids if sid in span_map
     ]
     if quotes:
-        return " ".join(quotes)
+        return _truncate(" ".join(quotes), 2000)
     base = f"{claim.action} {claim.object or ''}".strip()
     if claim.quantity is not None:
         base = f"{base} ({claim.quantity.raw_text})"
-    return base
+    return _truncate(base, 2000)
 
 
 def _build_project_overview(
@@ -58,6 +64,7 @@ def assemble_brief_sections(
     assessments: tuple[ClaimAssessment, ...],
     evidence_spans: tuple[EvidenceSpan, ...],
     decisions: tuple[DecisionRecord, ...],
+    superseded_claim_ids: frozenset[str] = frozenset(),
 ) -> BriefSections:
     """Populate all deterministic brief sections sharing claim and evidence span IDs."""
     span_map = {span.span_id: span for span in evidence_spans}
@@ -77,6 +84,11 @@ def assemble_brief_sections(
         text = _format_claim_text(claim, span_map)
 
         if status == ConfirmationStatus.REJECTED:
+            continue
+
+        # Claims superseded by an explicit later correction remain in audit records,
+        # not in active confirmed_scope.
+        if claim.claim_id in superseded_claim_ids:
             continue
 
         if status == ConfirmationStatus.INFERRED:
@@ -148,9 +160,10 @@ def assemble_brief_sections(
         open_decisions.append(
             BriefSectionItem(
                 item_id=f"bi-dec-{idx}",
-                text=(
+                text=_truncate(
                     f"[{label}] {decision.field_key.replace('_', ' ')}: "
-                    f"To be confirmed — {decision.reason}"
+                    f"To be confirmed — {decision.reason}",
+                    2000,
                 ),
                 confirmation_status=status,
                 claim_ids=decision.related_claim_ids,

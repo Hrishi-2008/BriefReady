@@ -50,6 +50,9 @@ def decide_confirmation_status(
     if is_vague_timing:
         reasons.append("vague_timing")
         return ConfirmationStatus.UNCLEAR, False, tuple(dict.fromkeys(reasons))
+    if claim.raw_date_text is not None and claim.normalized_date is None:
+        reasons.append("date_reference_missing")
+        return ConfirmationStatus.UNCLEAR, False, tuple(dict.fromkeys(reasons))
 
     # 5. Future / optional / preference wording is INFERRED / review item, never confirmed scope.
     if claim.phase in (Phase.FUTURE, Phase.OPTIONAL) or claim.modality == Modality.PREFER:

@@ -7,6 +7,7 @@ from app.brief.templates import assemble_brief_sections
 from app.schemas import (
     ClaimAssessment,
     ConflictRecord,
+    ConflictStatus,
     DecisionRecord,
     EvidenceSpan,
     ProcessingMetrics,
@@ -34,13 +35,26 @@ def assemble_review_response(
     max_immediate_questions: int = 3,
 ) -> ReviewResponse:
     """Assemble brief, builder checklist, and ranked questions from verified records."""
+    superseded_claim_ids = frozenset(
+        cid
+        for conflict in conflicts
+        if conflict.status == ConflictStatus.RESOLVED_BY_CORRECTION
+        and conflict.winning_claim_id is not None
+        for cid in conflict.claim_ids
+        if cid != conflict.winning_claim_id
+    )
     brief = assemble_brief_sections(
         claims=claims,
         assessments=assessments,
         evidence_spans=evidence_spans,
         decisions=decisions,
+        superseded_claim_ids=superseded_claim_ids,
     )
-    deliverables = build_deliverables(claims=claims, assessments=assessments)
+    deliverables = build_deliverables(
+        claims=claims,
+        assessments=assessments,
+        superseded_claim_ids=superseded_claim_ids,
+    )
     questions = build_and_rank_questions(
         claims=claims,
         assessments=assessments,

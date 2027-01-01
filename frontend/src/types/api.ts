@@ -39,6 +39,13 @@ export interface QuantityValue {
   currency: string | null;
 }
 
+export interface ConditionClause {
+  condition_type: string;
+  condition_text: string;
+  polarity: Polarity;
+  scope: string | null;
+}
+
 export interface RequirementClaim {
   claim_id: string;
   source_id: string;
@@ -52,8 +59,11 @@ export interface RequirementClaim {
   phase: Phase;
   modality: Modality;
   polarity: Polarity;
+  conditions?: ConditionClause[];
   owner: OwnerType;
+  normalized_key?: string | null;
   evidence_span_ids: string[];
+  depends_on_claim_ids?: string[];
 }
 
 export interface ClaimAssessment {
@@ -73,7 +83,9 @@ export interface ConflictRecord {
   status: string;
   claim_ids: string[];
   summary: string;
+  route_used?: string;
   winning_claim_id: string | null;
+  reason_codes?: string[];
 }
 
 export interface DecisionRecord {
@@ -137,13 +149,18 @@ export interface ProcessingWarning {
 
 export interface ProcessingMetrics {
   total_ms: number;
+  stage_timings_ms?: Record<string, number>;
   extracted_claims: number;
+  duplicate_candidates?: number;
+  conflict_pairs?: number;
   verified_claims: number;
   downgraded_claims: number;
   rejected_claims: number;
   questions_generated: number;
   nli_invocations: number;
   llm_invocations: number;
+  llm_input_tokens?: number;
+  llm_output_tokens?: number;
 }
 
 export interface ReviewRequest {

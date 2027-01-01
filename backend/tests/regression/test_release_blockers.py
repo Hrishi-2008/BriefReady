@@ -174,3 +174,37 @@ def test_blocker_exposed_secret_is_blocked_and_never_echoed() -> None:
     err = ErrorResponse.model_validate_json(response.text)
     assert err.error_code == ErrorCode.PRIVACY_BLOCKED
     assert secret not in response.text
+
+
+def test_regression_audit_fixes_20k_truncation_superseded_correction_and_compose_url() -> None:
+    # 1. Long single-sentence request up to 20,000 chars must not crash BriefSectionItem.
+    long_text = "Build 5 pages. " + ("extra detail " * 1500)[:19980]
+    long_resp = run_review_pipeline(run_id="r-long", source=_src(long_text))
+    assert len(long_resp.evidence_spans) >= 1
+    assert all(len(item.text) <= 2000 for item in long_resp.brief.confirmed_scope)
+
+    # 2. Superseded claim from explicit correction must not stay in deliverables/confirmed_scope.
+    corr_text = "Build five pages. Actually, make that seven pages."
+    corr_resp = run_review_pipeline(run_id="r-corr", source=_src(corr_text))
+    assert len(corr_resp.conflicts) == 1
+    assert corr_resp.conflicts[0].status.value == "resolved_by_correction"
+    assert len(corr_resp.deliverables) == 1
+    assert "seven pages" in corr_resp.deliverables[0].label.lower()
+    assert not any("five pages" in d.label.lower() for d in corr_resp.deliverables)
+    assert not any("five pages" in i.text.lower() for i in corr_resp.brief.confirmed_scope)
+
+    # 3. Relative date without reference_date must NOT become a confirmed deliverable.
+    rel_resp = run_review_pipeline(run_id="r-rel", source=_src("Launch next Friday."))
+    assert rel_resp.deliverables == ()
+    assert any(a.confirmation_status == ConfirmationStatus.UNCLEAR for a in rel_resp.assessments)
+
+    # 4. Docker Compose hostname in OLLAMA_BASE_URL must not crash startup when LLM is disabled.
+    app = create_app(
+        settings=Settings(
+            app_env="production",
+            allowed_origins="http://127.0.0.1:5173",
+            enable_local_llm=False,
+            ollama_base_url="http://ollama:11434",
+        )
+    )
+    assert TestClient(app).get("/health").status_code == 200

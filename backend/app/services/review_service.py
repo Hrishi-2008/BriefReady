@@ -63,8 +63,13 @@ class ReviewService:
         self._ollama_runtime = ollama_runtime or OllamaLocalRuntime(
             OllamaConfig(
                 enabled=settings.enable_local_llm,
-                base_url=settings.ollama_base_url,
-                model=settings.ollama_model,
+                # Only validate custom OLLAMA_BASE_URL when local LLM is actually enabled.
+                base_url=(
+                    settings.ollama_base_url
+                    if settings.enable_local_llm
+                    else "http://127.0.0.1:11434"
+                ),
+                model=settings.ollama_model if settings.enable_local_llm else "",
             )
         )
 

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T15:20:51.587078+00:00",
+  "generated_at": "2027-01-01T15:33:15.699243+00:00",
   "dataset_size": 48,
   "dev_size": 36,
   "holdout_size": 12,
@@ -60,10 +60,10 @@
         "llm_output_tokens": 0
       },
       "latency_ms": {
-        "first_request_cold": 1328.36,
-        "steady_mean": 8.976,
-        "steady_p95": 10.733,
-        "steady_max": 101.891
+        "first_request_cold": 1585.589,
+        "steady_mean": 10.638,
+        "steady_p95": 13.597,
+        "steady_max": 108.826
       }
     },
     {
@@ -122,10 +122,10 @@
         "llm_output_tokens": 0
       },
       "latency_ms": {
-        "first_request_cold": 6.75,
-        "steady_mean": 6.648,
-        "steady_p95": 9.958,
-        "steady_max": 12.553
+        "first_request_cold": 6.79,
+        "steady_mean": 7.888,
+        "steady_p95": 11.391,
+        "steady_max": 14.834
       }
     }
   ]

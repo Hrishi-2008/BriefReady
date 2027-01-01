@@ -24,6 +24,12 @@ from app.schemas import (
 _NORM_Q_RE = re.compile(r"[^a-z0-9]+")
 
 
+def _truncate(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return f"{text[: limit - 3].rstrip()}..."
+
+
 def _normalize_question_key(text: str) -> str:
     return _NORM_Q_RE.sub(" ", text.lower()).strip()
 
@@ -39,7 +45,7 @@ def _specific_question_for_unclear_claim(
     )
     reasons = set(assessment.reason_codes)
 
-    if "vague_timing" in reasons:
+    if "vague_timing" in reasons or "date_reference_missing" in reasons:
         return (
             "What target calendar date should the site go live?",
             "target_launch_date",
@@ -255,7 +261,7 @@ def build_and_rank_questions(
         questions.append(
             ClarificationQuestion(
                 question_id=f"q-{idx}",
-                text=str(entry["text"]),
+                text=_truncate(str(entry["text"]), 500),
                 decision_ids=entry["decision_ids"],  # type: ignore[arg-type]
                 conflict_ids=entry["conflict_ids"],  # type: ignore[arg-type]
                 claim_ids=entry["claim_ids"],  # type: ignore[arg-type]

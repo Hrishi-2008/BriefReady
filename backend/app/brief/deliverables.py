@@ -14,11 +14,16 @@ from app.schemas import (
 )
 
 
+def _truncate(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return f"{text[: limit - 3].rstrip()}..."
+
+
 def _format_deliverable_label(claim: RequirementClaim) -> str:
     action = claim.action.strip().capitalize()
-    if claim.object:
-        return f"{action} {claim.object.strip()}"
-    return action
+    label = f"{action} {claim.object.strip()}" if claim.object else action
+    return _truncate(label, 500)
 
 
 def _extract_constraints(claim: RequirementClaim) -> tuple[str, ...]:
@@ -48,12 +53,15 @@ def build_deliverables(
     *,
     claims: tuple[RequirementClaim, ...],
     assessments: tuple[ClaimAssessment, ...],
+    superseded_claim_ids: frozenset[str] = frozenset(),
 ) -> tuple[DeliverableItem, ...]:
     """Emit checklist items ONLY for confirmed, current, unconditional, builder-owned claims."""
     assessment_map = {item.claim_id: item for item in assessments}
     items: list[DeliverableItem] = []
 
     for idx, claim in enumerate(claims):
+        if claim.claim_id in superseded_claim_ids:
+            continue
         assessment = assessment_map.get(claim.claim_id)
         if assessment is None or assessment.confirmation_status != ConfirmationStatus.CONFIRMED:
             continue
