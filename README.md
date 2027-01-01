@@ -32,6 +32,12 @@ Deterministic Brief, Deliverables Checklist & Ranked Questions Assembler
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [docs/api-contract.md](docs/api-contract.md), [docs/evaluation-report.md](docs/evaluation-report.md), [docs/security-privacy.md](docs/security-privacy.md), [docs/known-limitations.md](docs/known-limitations.md), and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
+## Live Deployment
+
+- **Backend API (Render):** https://briefready-7sy6.onrender.com
+- **Health Check:** https://briefready-7sy6.onrender.com/health
+- **API Docs (Swagger UI):** https://briefready-7sy6.onrender.com/docs
+
 ## Quickstart (Local Development)
 
 ### Prerequisites

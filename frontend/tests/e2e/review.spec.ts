@@ -102,7 +102,10 @@ test('full review workspace flow: submit, highlight, edit, undo, copy, reset', a
     .getByRole('button', { name: /Open workspace/i })
     .first()
     .click();
-  await page.getByRole('button', { name: /Open workspace/i }).first().click();
+  await page
+    .getByRole('button', { name: /Open workspace/i })
+    .first()
+    .click();
   await page.getByLabel(/Paste chat or email request/i).fill(MOCK_REQUEST_TEXT);
   await page.getByRole('button', { name: 'Analyze request' }).click();
 
@@ -142,7 +145,10 @@ test('error state displays safely and mobile viewport stacks cleanly', async ({ 
     .getByRole('button', { name: /Open workspace/i })
     .first()
     .click();
-  await page.getByRole('button', { name: /Open workspace/i }).first().click();
+  await page
+    .getByRole('button', { name: /Open workspace/i })
+    .first()
+    .click();
   await page.getByLabel(/Paste chat or email request/i).fill('Example request');
   await page.getByRole('button', { name: 'Analyze request' }).click();
   await expect(page.getByRole('alert')).toContainText('Redaction required');

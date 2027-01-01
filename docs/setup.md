@@ -1,5 +1,8 @@
 # BriefReady Setup, Operations & Troubleshooting Guide
 
+> **Deployed Backend API (Render):** `https://briefready-7sy6.onrender.com` (health: `/health`, docs: `/docs`).
+> Set `VITE_API_BASE_URL=http://127.0.0.1:8000` in `.env` when testing against a local backend server.
+
 ## 1. Local Environment Setup
 
 ### Backend (`backend/`)

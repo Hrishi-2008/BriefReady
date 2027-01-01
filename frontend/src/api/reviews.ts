@@ -27,7 +27,7 @@ export function getApiBaseUrl(): string {
   if (typeof configured === 'string' && configured.trim().length > 0) {
     return configured.trim().replace(/\/$/, '');
   }
-  return 'http://127.0.0.1:8000';
+  return 'https://briefready-7sy6.onrender.com';
 }
 
 export async function submitReview(
