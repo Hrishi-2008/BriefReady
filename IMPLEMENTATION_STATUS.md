@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 08 commit (`3cd6001` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 09 commit (`1e08a88` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 09 complete — awaiting user go-ahead for Stage 10.
+- **Active stage:** Stage 10 complete — awaiting user go-ahead for Stage 11.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -38,12 +38,43 @@
 | **07** | Requirement normalization, duplicates, conflicts and checklist gaps | **PASS** | `rapidfuzz 4.0.1` + explicit `pyyaml 6.0.5`; normalization, conservative RapidFuzz duplicate checks, deterministic conflict/correction detection, 4 validated YAML checklists (with exclusion suppression & cycle checks), dependency map, and 12 new tests verified (`101 passed`, 0 warnings, Ruff clean). |
 | **08** | Selective semantic models and decision routing | **PASS** | Deterministic-first claim router, typed `RoutingPolicy`/outcomes/reason codes, injectable optional `SemanticSimilarityProvider` & `NLIProvider` protocols with truthful unavailable fallbacks (no heavy ML deps installed), pair caps, and 7 new tests verified (`108 passed`, 0 warnings, Ruff clean). |
 | **09** | Ollama local LLM adapter for difficult clauses | **PASS** | Host-only `OllamaLocalRuntime` (loopback/private IP only, `trust_env=False`, no redirects/retries/cloud fallback), single-batch `clause_interpreter.py` with strict JSON + ID + quote checks, `docs/model-runtime.md` (honestly documenting Ollama not installed & `3.39 GB` free RAM), `httpx` promoted to runtime dep, and 12 new tests verified (`120 passed`, 0 warnings, Ruff clean). |
-| **10** | Independent evidence verification and status gates | Pending | — |
+| **10** | Independent evidence verification and status gates | **PASS** | Independent `provenance.py`, `status_policy.py`, and `verifier.py` modules block altered quotes/offsets/revisions/amounts/operators/owners/polarity/exceptions/conditions/phases/vague dates regardless of model confidence; 100% confirmed evidence coverage enforced; 10 adversarial mutation tests added (`130 passed`, 0 warnings, Ruff clean). |
 | **11** | Deterministic brief, checklist and question assembly | Pending | — |
 | **12** | Frontend review workspace and editing | Pending | — |
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 10 Completion Report
+
+- **Stage and scope:** Stage 10 — Independent deterministic evidence verification gate completely decoupled from proposing models/routers. Verifies exact quote substring, offsets, `source_id`/`revision_id`, owner/actor, quantities/operators/units/currencies, vague timing vs fabricated dates, polarity/negation, exceptions, conditions, phase promotion, object grounding, unresolved conflicts, ambiguous references, and processing failures. No brief assembly yet (Stage 11).
+- **Changed files:**
+  - `backend/app/evidence/__init__.py`, `provenance.py`, `status_policy.py`, `verifier.py` (created).
+  - `backend/tests/evidence/__init__.py`, `test_evidence_verifier.py` (created) — 10 new tests covering single-field adversarial mutations and 100% confirmed evidence coverage (130 total).
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 10 completion.
+- **Dependencies added:** None.
+- **Validation commands & results:**
+  - `uv run ruff format --check .` → `68 files left unchanged`
+  - `uv run ruff check .` → `All checks passed!`
+  - `uv run python -m pytest -q` → `130 passed in 7.99s` (0 warnings).
+- **Key mutations blocked even at `extraction_confidence=0.99`:**
+  - Altered `exact_quote` (`quote_mismatch`)
+  - Shifted `start_char`/`end_char` (`quote_mismatch`)
+  - Stale `revision_id` (`span_revision_mismatch`)
+  - Altered numeric value (`constraint_altered`) and altered operator `up_to` → `exact` (`constraint_altered`)
+  - Ungrounded object (`object_ungrounded`)
+  - Swapped client-input owner to builder (`owner_mismatch_client_input`)
+  - Reversed negation polarity (`polarity_reversed`)
+  - Dropped `except` exception (`exception_dropped`) and dropped `if` condition (`condition_dropped`)
+  - Fabricated calendar date on vague `ASAP` (`fabricated_date_from_vague_timing`)
+  - Promoted `phase 2` future claim to `CURRENT` (`phase_promoted_to_current`)
+  - Unresolved conflicts & processing failures stay `UNCLEAR` (never `CONFIRMED`, never `MISSING`).
+- **Known limitations / notes:**
+  - Brief/checklist/question assembly starts in Stage 11.
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 
