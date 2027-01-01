@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 05 commit (`d0db963` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 06 commit (`abce6af` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 06 complete — awaiting user go-ahead for Stage 07.
+- **Active stage:** Stage 07 complete — awaiting user go-ahead for Stage 08.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -35,7 +35,7 @@
 | **04** | Backend API shell, request lifecycle and privacy boundary | **PASS** | `POST /api/v1/reviews`, `Settings`, allowlisted safe JSON logger, truthful privacy adapter, byte-cap (`413`), CORS, security headers, correlation ID, and safe error handlers verified; 48 tests pass, Ruff clean, live `curl.exe` smoke checks pass. |
 | **05** | NLP preprocessing and source index | **PASS** | `spaCy 3.8.21` + `en_core_web_sm 3.8.0` pinned in `uv.lock`; lazy singleton loader, immutable Unicode `SourceIndex`, single-parse `preprocessing.py`, and 19 new NLP tests verified (`67 passed`, 0 warnings, Ruff clean). |
 | **06** | Candidate requirement extraction | **PASS** | `dateparser 1.5.1` pinned; deterministic extractors (`dates_amounts`, `intent_scope`, `entities_actions`, `extractor`, `patterns/domain_patterns`) reuse single spaCy parse; golden fixtures and 22 new tests verified (`89 passed`, 0 warnings, Ruff clean). |
-| **07** | Requirement normalization, duplicates, conflicts and checklist gaps | Pending | — |
+| **07** | Requirement normalization, duplicates, conflicts and checklist gaps | **PASS** | `rapidfuzz 4.0.1` + explicit `pyyaml 6.0.5`; normalization, conservative RapidFuzz duplicate checks, deterministic conflict/correction detection, 4 validated YAML checklists (with exclusion suppression & cycle checks), dependency map, and 12 new tests verified (`101 passed`, 0 warnings, Ruff clean). |
 | **08** | Selective semantic models and decision routing | Pending | — |
 | **09** | Ollama local LLM adapter for difficult clauses | Pending | — |
 | **10** | Independent evidence verification and status gates | Pending | — |
@@ -44,6 +44,34 @@
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 07 Completion Report
+
+- **Stage and scope:** Stage 07 — Requirement normalization, conservative `RapidFuzz` duplicate proposals/safe merging, deterministic numeric/date/polarity/correction conflict detection, versioned YAML checklists (`business_website`, `portfolio`, `ecommerce`, `generic`) with strict schema/duplicate-key/reference/cycle validation, exclusion-aware missing-decision detection, and explicit ownership/dependency mapping. No embeddings, NLI, or LLM added.
+- **Changed files:**
+  - `backend/pyproject.toml`, `backend/uv.lock` (updated) — Added `rapidfuzz==4.0.1` and explicitly declared `pyyaml==6.0.5`.
+  - `backend/app/data/checklists/generic.yaml`, `business_website.yaml`, `portfolio.yaml`, `ecommerce.yaml` (created) — Versioned `1.0.0` checklists with quoted string years (`"2027"`, `"2028"`), `suppression_keywords`, and impact weights.
+  - `backend/app/requirements/__init__.py`, `models.py`, `normalization.py`, `duplicate_detection.py`, `conflict_detection.py`, `missing_decisions.py`, `dependency_analysis.py` (created).
+  - `backend/tests/requirements/__init__.py`, `test_normalization_duplicates.py`, `test_conflicts.py`, `test_checklists_and_dependencies.py` (created) — 12 new tests (101 total).
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 07 completion.
+- **Dependencies added (`backend/uv.lock`):** `rapidfuzz==4.0.1` (and explicitly declared already-present `pyyaml==6.0.5`). Zero `torch`, `transformers`, `sentence-transformers`, or `ollama`.
+- **Validation commands & results:**
+  - `uv run ruff format --check .` → `49 files already formatted`
+  - `uv run ruff check .` → `All checks passed!`
+  - `uv run python -m pytest -q` → `101 passed in 4.57s` (0 warnings).
+- **Bugs caught & fixed during Stage 07 testing:**
+  - Strict Pydantic checklist validation caught bare YAML integers `2027`/`2028` inside `match_keywords`; quoted as strings across all 4 checklists.
+- **Key invariants verified:**
+  - `"customer login"` vs `"staff login"` never merges despite high RapidFuzz similarity.
+  - Paraphrases merge only when actor/action/object/owner/phase/polarity/conditions/quantity/date all agree, preserving all `evidence_span_ids`.
+  - Explicit corrections keep both claims and link `winning_claim_id` with `RESOLVED_BY_CORRECTION`.
+  - Excluded `payments`/`shop` suppresses irrelevant checklist questions and falls back to `generic` rather than forcing `ecommerce`.
+  - Checklists produce `DecisionRecord(state=MISSING)` only — never requirements.
+- **Known limitations / notes:**
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 

@@ -1,0 +1,260 @@
+"""Versioned YAML checklist loader, validator, and exclusion-aware gap detector."""
+
+import re
+from pathlib import Path
+
+import yaml
+from pydantic import ValidationError
+
+from app.requirements.models import ChecklistDefinition
+from app.schemas import DecisionRecord, DecisionState, Phase, Polarity, RequirementClaim
+
+DEFAULT_CHECKLISTS_DIR = Path(__file__).resolve().parents[1] / "data" / "checklists"
+
+
+class ChecklistValidationError(ValueError):
+    """Raised when a YAML checklist has invalid schema, duplicate keys, bad refs, or cycles."""
+
+
+def _validate_checklist_graph(checklist: ChecklistDefinition) -> None:
+    keys = [item.field_key for item in checklist.items]
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+    for key in keys:
+        if key in seen:
+            duplicates.add(key)
+        seen.add(key)
+    if duplicates:
+        raise ChecklistValidationError(
+            f"Checklist '{checklist.checklist_id}' has duplicate field_keys: {sorted(duplicates)}."
+        )
+
+    deps_by_key: dict[str, tuple[str, ...]] = {
+        item.field_key: item.depends_on for item in checklist.items
+    }
+    for key, deps in deps_by_key.items():
+        missing_refs = set(deps) - seen
+        if missing_refs:
+            raise ChecklistValidationError(
+                f"Checklist '{checklist.checklist_id}' item '{key}' references unknown "
+                f"depends_on keys: {sorted(missing_refs)}."
+            )
+
+    # Three-color DFS cycle detection (0=unvisited, 1=visiting, 2=visited).
+    state: dict[str, int] = dict.fromkeys(keys, 0)
+
+    def visit(node: str) -> None:
+        if state[node] == 1:
+            raise ChecklistValidationError(
+                f"Checklist '{checklist.checklist_id}' contains a dependency cycle at '{node}'."
+            )
+        if state[node] == 2:
+            return
+        state[node] = 1
+        for dep in deps_by_key[node]:
+            visit(dep)
+        state[node] = 2
+
+    for key in keys:
+        if state[key] == 0:
+            visit(key)
+
+
+def load_checklist(path: Path) -> ChecklistDefinition:
+    """Load and strictly validate a single YAML checklist file."""
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise ChecklistValidationError(
+            f"Failed to read YAML checklist '{path.name}': {exc}"
+        ) from exc
+
+    if not isinstance(raw, dict):
+        raise ChecklistValidationError(
+            f"Checklist '{path.name}' must be a YAML mapping at the top level."
+        )
+
+    # Pydantic strict mode expects tuples; convert YAML lists cleanly after type checking.
+    coerced = dict(raw)
+    if isinstance(coerced.get("detection_keywords"), list):
+        coerced["detection_keywords"] = tuple(coerced["detection_keywords"])
+    if isinstance(coerced.get("items"), list):
+        items_list = []
+        for entry in coerced["items"]:
+            if not isinstance(entry, dict):
+                raise ChecklistValidationError(
+                    f"Checklist '{path.name}' contains a non-mapping item entry."
+                )
+            item_copy = dict(entry)
+            for list_field in ("match_keywords", "suppression_keywords", "depends_on"):
+                if isinstance(item_copy.get(list_field), list):
+                    item_copy[list_field] = tuple(item_copy[list_field])
+            items_list.append(item_copy)
+        coerced["items"] = tuple(items_list)
+
+    try:
+        checklist = ChecklistDefinition.model_validate(coerced)
+    except ValidationError as exc:
+        raise ChecklistValidationError(
+            f"Checklist '{path.name}' failed schema validation: {exc}"
+        ) from exc
+
+    _validate_checklist_graph(checklist)
+    return checklist
+
+
+def load_all_checklists(directory: Path = DEFAULT_CHECKLISTS_DIR) -> dict[str, ChecklistDefinition]:
+    """Load and validate all YAML checklists from the configured directory."""
+    if not directory.is_dir():
+        raise ChecklistValidationError(f"Checklists directory not found: {directory}")
+
+    loaded: dict[str, ChecklistDefinition] = {}
+    for path in sorted(directory.glob("*.yaml")):
+        checklist = load_checklist(path)
+        if checklist.checklist_id in loaded:
+            raise ChecklistValidationError(f"Duplicate checklist_id: '{checklist.checklist_id}'.")
+        loaded[checklist.checklist_id] = checklist
+
+    if "generic" not in loaded:
+        raise ChecklistValidationError("A 'generic' fallback checklist is required.")
+    return loaded
+
+
+def _contains_keyword(text_lower: str, keyword: str) -> bool:
+    kw = keyword.strip().lower()
+    if not kw:
+        return False
+    return bool(re.search(rf"\b{re.escape(kw)}\b", text_lower))
+
+
+def _collect_excluded_terms(
+    claims: tuple[RequirementClaim, ...], evidence_text_by_span: dict[str, str]
+) -> set[str]:
+    """Gather normalized words from explicitly excluded/negated claims."""
+    terms: set[str] = set()
+    for claim in claims:
+        if claim.phase == Phase.EXCLUDED or claim.polarity == Polarity.NEGATIVE:
+            if claim.object:
+                terms.add(claim.object.lower())
+                terms.update(re.findall(r"[a-z0-9_-]+", claim.object.lower()))
+            for sp_id in claim.evidence_span_ids:
+                quote = evidence_text_by_span.get(sp_id, "").lower()
+                terms.update(re.findall(r"[a-z0-9_-]+", quote))
+    return terms
+
+
+def select_checklist(
+    text: str,
+    claims: tuple[RequirementClaim, ...],
+    checklists: dict[str, ChecklistDefinition],
+    *,
+    evidence_text_by_span: dict[str, str] | None = None,
+) -> ChecklistDefinition:
+    """Select the best matching project checklist, falling back conservatively to 'generic'."""
+    evidence_map = evidence_text_by_span or {}
+    lower_text = text.lower()
+    excluded_terms = _collect_excluded_terms(claims, evidence_map)
+
+    # Track terms mentioned only inside excluded claims (e.g. "We have a shop. Leave it out.").
+    active_text_parts = [
+        evidence_map.get(sp_id, "").lower()
+        for claim in claims
+        if claim.phase != Phase.EXCLUDED and claim.polarity == Polarity.POSITIVE
+        for sp_id in claim.evidence_span_ids
+    ]
+    active_text = " ".join(active_text_parts) if active_text_parts else lower_text
+
+    scores: list[tuple[int, str]] = []
+    for cid, checklist in checklists.items():
+        if cid == "generic":
+            continue
+        score = 0
+        for kw in checklist.detection_keywords:
+            if _contains_keyword(active_text, kw) and kw.lower() not in excluded_terms:
+                score += 1
+        if score > 0:
+            scores.append((score, cid))
+
+    if not scores:
+        return checklists["generic"]
+
+    scores.sort(key=lambda item: (-item[0], item[1]))
+    # If two project types tie for top score, avoid forcing a classification.
+    if len(scores) >= 2 and scores[0][0] == scores[1][0]:
+        return checklists["generic"]
+    return checklists[scores[0][1]]
+
+
+def detect_missing_decisions(
+    text: str,
+    claims: tuple[RequirementClaim, ...],
+    checklists: dict[str, ChecklistDefinition],
+    *,
+    evidence_text_by_span: dict[str, str] | None = None,
+) -> tuple[ChecklistDefinition, tuple[DecisionRecord, ...]]:
+    """Identify unanswered checklist decisions without ever creating confirmed requirements."""
+    evidence_map = evidence_text_by_span or {}
+    selected = select_checklist(text, claims, checklists, evidence_text_by_span=evidence_map)
+    excluded_terms = _collect_excluded_terms(claims, evidence_map)
+
+    combined_claim_text = " ".join(
+        [
+            " ".join(
+                part
+                for part in (
+                    claim.action,
+                    claim.object or "",
+                    claim.raw_date_text or "",
+                    claim.quantity.raw_text if claim.quantity else "",
+                )
+                if part
+            ).lower()
+            for claim in claims
+        ]
+    )
+    searchable = f"{text.lower()} {combined_claim_text}"
+
+    decisions: list[DecisionRecord] = []
+    for idx, item in enumerate(selected.items):
+        # 1. Suppress questions for explicitly excluded features/topics.
+        suppressed = any(kw.lower() in excluded_terms for kw in item.suppression_keywords)
+        if suppressed:
+            continue
+
+        # 2. Check whether any claim/source wording addresses this decision field.
+        # Note: vague date terms like "ASAP" do NOT answer target_launch_date!
+        if item.field_key == "target_launch_date":
+            addressed = any(claim.normalized_date is not None for claim in claims)
+        elif item.field_key == "page_or_screen_list":
+            # Saying "up to five pages" does not name which pages are needed.
+            page_names = (
+                "home",
+                "about",
+                "contact",
+                "services",
+                "pricing",
+                "faq",
+                "work",
+                "projects",
+                "gallery",
+                "landing",
+            )
+            addressed = any(_contains_keyword(searchable, name) for name in page_names)
+        else:
+            addressed = any(_contains_keyword(searchable, kw) for kw in item.match_keywords)
+
+        if addressed:
+            continue
+
+        decisions.append(
+            DecisionRecord(
+                decision_id=f"dec-{idx}",
+                field_key=item.field_key,
+                state=DecisionState.MISSING,
+                reason=item.reason,
+                source_checklist=selected.checklist_id,
+                suggested_question=item.question,
+            )
+        )
+
+    return selected, tuple(decisions)

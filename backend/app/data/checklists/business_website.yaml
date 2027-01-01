@@ -1,0 +1,48 @@
+checklist_id: business_website
+version: "1.0.0"
+project_type: business_website
+description: Checklist for marketing, company, or service-business websites.
+detection_keywords: [business, company, agency, service, clinic, restaurant, corporate, firm]
+items:
+  - field_key: page_or_screen_list
+    question: Which pages should be included (for example, Home, Services, About, or Contact)?
+    reason: Specific pages for the business site were not listed.
+    match_keywords: [page, pages, home, about, services, contact, pricing, faq]
+    scope_impact: 0.9
+    cost_impact: 0.8
+    timing_impact: 0.75
+  - field_key: lead_capture_method
+    question: How should visitors contact you or request a quote (contact form, email link, or booking)?
+    reason: Lead-capture mechanism was not specified.
+    match_keywords: [contact form, form, inquiry, quote, booking, whatsapp, lead]
+    scope_impact: 0.85
+    cost_impact: 0.7
+    timing_impact: 0.6
+  - field_key: content_ownership
+    question: Will your team supply the final copy, photos, and logo, or is copywriting needed?
+    reason: Content ownership was not stated.
+    match_keywords: [photo, photos, image, copy, content, logo, brand, assets]
+    scope_impact: 0.65
+    cost_impact: 0.6
+    timing_impact: 0.85
+  - field_key: cms_editing
+    question: Does your team need a CMS to edit text and images after launch?
+    reason: Post-launch editing capability was not decided.
+    match_keywords: [cms, wordpress, webflow, sanity, strapi, edit content, admin]
+    scope_impact: 0.8
+    cost_impact: 0.85
+    timing_impact: 0.7
+  - field_key: target_launch_date
+    question: What target calendar date should the site launch?
+    reason: No concrete launch date was provided.
+    match_keywords: [launch, deadline, go live, date, week, month, "2027", "2028"]
+    scope_impact: 0.5
+    cost_impact: 0.6
+    timing_impact: 1.0
+  - field_key: hosting_and_domain
+    question: Do you already have a domain name and hosting provider, or should setup be included?
+    reason: Domain and hosting ownership was not mentioned.
+    match_keywords: [domain, hosting, dns, server, vercel, netlify, cloudflare]
+    scope_impact: 0.55
+    cost_impact: 0.5
+    timing_impact: 0.65

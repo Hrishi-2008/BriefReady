@@ -1,0 +1,49 @@
+checklist_id: generic
+version: "1.0.0"
+project_type: generic
+description: Fallback checklist used when project type is uncertain.
+detection_keywords: []
+items:
+  - field_key: page_or_screen_list
+    question: Which specific pages or screens should be included in the initial scope?
+    reason: Scope size or page names were not specified.
+    match_keywords: [page, pages, screen, screens, home, about, contact, landing]
+    scope_impact: 0.95
+    cost_impact: 0.85
+    timing_impact: 0.8
+  - field_key: core_features
+    question: Which concrete features or user actions must work at launch?
+    reason: Required functionality was not fully described.
+    match_keywords: [feature, login, form, search, booking, dashboard, cart, payment]
+    scope_impact: 0.95
+    cost_impact: 0.9
+    timing_impact: 0.85
+  - field_key: content_ownership
+    question: Who will provide the final text copy, images, and brand assets?
+    reason: Content ownership was not explicitly stated.
+    match_keywords: [photo, photos, image, images, copy, content, text, logo, assets]
+    scope_impact: 0.65
+    cost_impact: 0.55
+    timing_impact: 0.85
+  - field_key: target_launch_date
+    question: What target calendar date should the site go live?
+    reason: No concrete deadline was provided.
+    match_keywords: [launch, deadline, go live, date, friday, monday, tomorrow, "2027", "2028"]
+    scope_impact: 0.5
+    cost_impact: 0.65
+    timing_impact: 1.0
+  - field_key: budget_range
+    question: What budget range or spending ceiling applies to this project?
+    reason: No budget constraint was mentioned.
+    match_keywords: [budget, inr, usd, eur, gbp, price, cost, rupees, dollars]
+    scope_impact: 0.75
+    cost_impact: 1.0
+    timing_impact: 0.4
+  - field_key: definition_of_done
+    question: What acceptance criteria confirm the work is ready for handoff?
+    reason: Definition of done was not stated.
+    match_keywords: [acceptance, done, handoff, sign-off, test, review, approval]
+    scope_impact: 0.8
+    cost_impact: 0.5
+    timing_impact: 0.6
+    depends_on: [core_features]

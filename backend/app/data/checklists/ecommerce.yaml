@@ -1,0 +1,53 @@
+checklist_id: ecommerce
+version: "1.0.0"
+project_type: ecommerce
+description: Checklist for online stores and transactional product sites.
+detection_keywords: [ecommerce, e-commerce, store, shop, cart, checkout, products, storefront]
+items:
+  - field_key: payment_gateway
+    question: Which payment provider and payment methods (for example, UPI, cards, or Stripe/Razorpay) should be integrated?
+    reason: Payment gateway provider was not specified.
+    match_keywords: [payment, payments, gateway, stripe, razorpay, upi, paypal, checkout]
+    suppression_keywords: [shop, store, payment, payments, ecommerce, e-commerce, checkout]
+    scope_impact: 0.95
+    cost_impact: 0.95
+    timing_impact: 0.9
+  - field_key: product_catalog_size
+    question: Roughly how many products and variants (size/color) will be listed at launch?
+    reason: Catalog size and variant complexity were not stated.
+    match_keywords: [product, products, sku, catalog, variant, variants, inventory]
+    suppression_keywords: [shop, store, product, products, ecommerce, e-commerce]
+    scope_impact: 0.9
+    cost_impact: 0.85
+    timing_impact: 0.8
+  - field_key: shipping_and_tax
+    question: How should shipping zones, rates, and taxes/GST be calculated?
+    reason: Shipping and tax rules were not specified.
+    match_keywords: [shipping, delivery, tax, gst, vat, fulfillment]
+    suppression_keywords: [shop, store, checkout, ecommerce, e-commerce]
+    scope_impact: 0.85
+    cost_impact: 0.8
+    timing_impact: 0.75
+    depends_on: [payment_gateway]
+  - field_key: customer_accounts
+    question: Should customers check out as guests, create accounts, or both?
+    reason: Customer login/account behavior was not decided.
+    match_keywords: [login, account, accounts, guest checkout, signup, auth]
+    suppression_keywords: [login, account, shop, store]
+    scope_impact: 0.75
+    cost_impact: 0.7
+    timing_impact: 0.65
+  - field_key: content_ownership
+    question: Who will upload product photos, descriptions, and pricing?
+    reason: Product content ownership was not specified.
+    match_keywords: [photo, photos, image, images, description, descriptions, copy, assets]
+    scope_impact: 0.7
+    cost_impact: 0.6
+    timing_impact: 0.85
+  - field_key: target_launch_date
+    question: What target calendar date should the store launch?
+    reason: No concrete launch date was provided.
+    match_keywords: [launch, deadline, go live, date, "2027", "2028"]
+    scope_impact: 0.5
+    cost_impact: 0.65
+    timing_impact: 1.0

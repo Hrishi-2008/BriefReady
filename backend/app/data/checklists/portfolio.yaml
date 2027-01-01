@@ -1,0 +1,41 @@
+checklist_id: portfolio
+version: "1.0.0"
+project_type: portfolio
+description: Checklist for personal, designer, developer, or creative portfolio sites.
+detection_keywords: [portfolio, showcase, case study, case studies, photographer, resume, cv]
+items:
+  - field_key: page_or_screen_list
+    question: Which pages or sections should be included in the portfolio?
+    reason: Exact portfolio pages/sections were not listed.
+    match_keywords: [page, pages, section, sections, home, about, work, projects, contact]
+    scope_impact: 0.85
+    cost_impact: 0.7
+    timing_impact: 0.7
+  - field_key: project_count_and_format
+    question: How many portfolio items will launch initially, and do they need individual case-study pages?
+    reason: Number and structure of showcase items was not stated.
+    match_keywords: [case study, case studies, project, projects, gallery, items, showcase]
+    scope_impact: 0.85
+    cost_impact: 0.75
+    timing_impact: 0.75
+  - field_key: media_assets
+    question: Who will provide the final project images, videos, and captions?
+    reason: Media asset ownership was not specified.
+    match_keywords: [photo, photos, image, images, video, captions, assets, media]
+    scope_impact: 0.7
+    cost_impact: 0.55
+    timing_impact: 0.85
+  - field_key: contact_option
+    question: Should the portfolio include a contact form, a direct email link, or a scheduling link?
+    reason: Contact method was not decided.
+    match_keywords: [contact form, form, email, booking, calendly, inquiry]
+    scope_impact: 0.6
+    cost_impact: 0.5
+    timing_impact: 0.45
+  - field_key: target_launch_date
+    question: What target calendar date should the portfolio go live?
+    reason: No concrete launch date was provided.
+    match_keywords: [launch, deadline, go live, date, "2027", "2028"]
+    scope_impact: 0.45
+    cost_impact: 0.5
+    timing_impact: 1.0
