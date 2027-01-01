@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 07 commit (`2dc1f43` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 08 commit (`3cd6001` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 08 complete — awaiting user go-ahead for Stage 09.
+- **Active stage:** Stage 09 complete — awaiting user go-ahead for Stage 10.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -37,13 +37,41 @@
 | **06** | Candidate requirement extraction | **PASS** | `dateparser 1.5.1` pinned; deterministic extractors (`dates_amounts`, `intent_scope`, `entities_actions`, `extractor`, `patterns/domain_patterns`) reuse single spaCy parse; golden fixtures and 22 new tests verified (`89 passed`, 0 warnings, Ruff clean). |
 | **07** | Requirement normalization, duplicates, conflicts and checklist gaps | **PASS** | `rapidfuzz 4.0.1` + explicit `pyyaml 6.0.5`; normalization, conservative RapidFuzz duplicate checks, deterministic conflict/correction detection, 4 validated YAML checklists (with exclusion suppression & cycle checks), dependency map, and 12 new tests verified (`101 passed`, 0 warnings, Ruff clean). |
 | **08** | Selective semantic models and decision routing | **PASS** | Deterministic-first claim router, typed `RoutingPolicy`/outcomes/reason codes, injectable optional `SemanticSimilarityProvider` & `NLIProvider` protocols with truthful unavailable fallbacks (no heavy ML deps installed), pair caps, and 7 new tests verified (`108 passed`, 0 warnings, Ruff clean). |
-| **09** | Ollama local LLM adapter for difficult clauses | Pending | — |
+| **09** | Ollama local LLM adapter for difficult clauses | **PASS** | Host-only `OllamaLocalRuntime` (loopback/private IP only, `trust_env=False`, no redirects/retries/cloud fallback), single-batch `clause_interpreter.py` with strict JSON + ID + quote checks, `docs/model-runtime.md` (honestly documenting Ollama not installed & `3.39 GB` free RAM), `httpx` promoted to runtime dep, and 12 new tests verified (`120 passed`, 0 warnings, Ruff clean). |
 | **10** | Independent evidence verification and status gates | Pending | — |
 | **11** | Deterministic brief, checklist and question assembly | Pending | — |
 | **12** | Frontend review workspace and editing | Pending | — |
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 09 Completion Report
+
+- **Stage and scope:** Stage 09 — Host-only local Ollama adapter for bounded, single-batch difficult-clause interpretation. Verified target host honestly (Ollama **not installed**, `3.39 GB` free RAM of `15.27 GB`, RTX 4050 `6,141 MiB` VRAM / `5,913 MiB` free), so no model was downloaded or forced as default.
+- **Changed files:**
+  - `backend/pyproject.toml`, `backend/uv.lock` (updated) — Promoted `httpx==0.29.0` from dev to runtime dependency.
+  - `backend/app/llm/__init__.py`, `local_runtime.py`, `clause_interpreter.py`, `prompts/interpret_clause.txt` (created).
+  - `backend/tests/llm/__init__.py`, `test_local_llm.py` (created) — 12 new tests (120 total).
+  - `docs/model-runtime.md` (created) — Host audit, isolation rules, and model-benchmarking/licence checklist.
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 09 completion.
+- **Dependencies changed:** Promoted existing `httpx==0.29.0` from dev to runtime; zero new heavy ML packages or model weights installed.
+- **Validation commands & results:**
+  - `uv run ruff format --check .` → `62 files already formatted`
+  - `uv run ruff check .` → `All checks passed!`
+  - `uv run python -m pytest -q` → `120 passed in 7.09s` (0 warnings).
+- **Key safety checks verified:**
+  - Rejects public/cloud URLs (`https://api.openai.com`, `http://8.8.8.8:11434`); allows loopback/private only.
+  - `trust_env=False`, `follow_redirects=False`, zero automatic retries.
+  - Empty eligible IDs, disabled runtime, and over-budget batches make `0` HTTP calls.
+  - Single batch call per review containing only disputed, neighboring, and contrary clauses.
+  - Malformed JSON, unknown/hallucinated `claim_id`, missing items, and altered/fabricated `exact_quote` keep affected claims `UNCLEAR` with `OLLAMA_INVALID_OUTPUT`.
+  - Valid LLM interpretations never return `CONFIRMED` directly (`INFERRED` or `UNCLEAR` only).
+- **Known limitations / notes:**
+  - Ollama is **not installed** on this host, so hardware cold/warm latency benchmarking is deferred until Ollama is installed.
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 
