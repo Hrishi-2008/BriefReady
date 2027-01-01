@@ -4,9 +4,11 @@ version = "0.1.0"
 description = "BriefReady FastAPI backend — deterministic-first requirement clarification API"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "en-core-web-sm",
     "fastapi>=0.170.9",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "spacy>=3.8.21",
     "uvicorn[standard]>=0.58.0",
 ]
 
@@ -38,3 +40,6 @@ known-first-party = ["app"]
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[tool.uv.sources]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }

@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 03 commit (`e85db3c` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 04 commit (`72afdd1` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 04 complete — awaiting user go-ahead for Stage 05.
+- **Active stage:** Stage 05 complete — awaiting user go-ahead for Stage 06.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -33,7 +33,7 @@
 | **02** | Project scaffold and reproducible environments | **PASS** | `backend/` (`uv.lock`, FastAPI `/health`, pytest, Ruff, Hypothesis) & `frontend/` (`package-lock.json`, React/TS/Vite, ESLint, Prettier, Vitest, RTL, Playwright config) verified; clean lockfile installs, lint, format, tests, build, and live smoke checks passed. |
 | **03** | Domain model and API contracts | **PASS** | Strict immutable Pydantic v2 schemas (`enums`, `source`, `claims`, `decisions`, `review`), `docs/api-contract.md`, and 29 passing pytest/Hypothesis contract tests verified; Ruff clean and JSON/OpenAPI schemas valid. |
 | **04** | Backend API shell, request lifecycle and privacy boundary | **PASS** | `POST /api/v1/reviews`, `Settings`, allowlisted safe JSON logger, truthful privacy adapter, byte-cap (`413`), CORS, security headers, correlation ID, and safe error handlers verified; 48 tests pass, Ruff clean, live `curl.exe` smoke checks pass. |
-| **05** | NLP preprocessing and source index | Pending | — |
+| **05** | NLP preprocessing and source index | **PASS** | `spaCy 3.8.21` + `en_core_web_sm 3.8.0` pinned in `uv.lock`; lazy singleton loader, immutable Unicode `SourceIndex`, single-parse `preprocessing.py`, and 19 new NLP tests verified (`67 passed`, 0 warnings, Ruff clean). |
 | **06** | Candidate requirement extraction | Pending | — |
 | **07** | Requirement normalization, duplicates, conflicts and checklist gaps | Pending | — |
 | **08** | Selective semantic models and decision routing | Pending | — |
@@ -44,6 +44,31 @@
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 05 Completion Report
+
+- **Stage and scope:** Stage 05 — Lazy singleton `spaCy` loader, immutable Unicode `SourceIndex` with matching-only normalization, single-pass preprocessing producing reusable `Doc` + sentence/clause spans + token metadata, and comprehensive NLP preprocessing/index tests. No requirement extraction, embeddings, NLI, or LLM calls added yet.
+- **Changed files:**
+  - `backend/pyproject.toml`, `backend/uv.lock` (updated) — Added `spacy 3.8.21` and `en-core-web-sm 3.8.0` wheel URL.
+  - `backend/app/nlp/__init__.py` (created) — Package initializer.
+  - `backend/app/nlp/spacy_loader.py` (created) — Thread-safe lazy singleton loader, `SpacyModelNotFoundError` with actionable install hint, `get_model_metadata()`, `clear_spacy_cache()`.
+  - `backend/app/nlp/source_index.py` (created) — `normalize_for_matching()` (strictly matching-only), `SentenceSpan`, `ClauseSpan`, and `SourceIndex` (`extract_exact_quote`, `make_evidence_span`, `validate_span`, `find_all_occurrences`, sentence/clause lookup, `get_context_window`, `matches_source_record`).
+  - `backend/app/nlp/preprocessing.py` (created) — `TokenInfo`, `PreprocessedDocument`, `preprocess_text()` (injectable parser, guaranteed single parse), and `preprocess_source()`. Preserves negation, exception, condition, and pronoun markers without splitting away `except`/`unless`/`not`/`before`/`after`.
+  - `backend/tests/nlp/__init__.py`, `backend/tests/nlp/test_source_index.py`, `backend/tests/nlp/test_preprocessing.py` (created) — 19 new tests including Hypothesis Unicode round-trip property test, repeated phrases, contractions, multiline bullets, `\r\n`, single-parse spy test, singleton cache, and missing-model diagnostic.
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 05 completion.
+- **Dependencies added (`backend/uv.lock`):** `spacy==3.8.21`, `en-core-web-sm==3.8.0` (plus transitive packages including `numpy==2.6.0`, `thinc==10.0.0`, `httpx2==2.18.4`). Explicitly **excluded**: `torch`, `transformers`, `sentence-transformers`, `ollama`.
+- **Validation commands & results:**
+  - `uv run ruff check .` → `All checks passed!`
+  - `uv run ruff format --check .` → `29 files already formatted`
+  - `uv run python -m pytest -v` → `67 passed in 3.70s` (0 warnings — `httpx2` resolved the earlier Starlette deprecation warning).
+  - Model smoke test → `spaCy: 3.8.21 model: ('core_web_sm', '3.8.0') pipes: ['tok2vec', 'tagger', 'parser', 'attribute_ruler', 'lemmatizer', 'ner']`.
+- **Manual checks:** Verified exact slice equality across all sentence, clause, and token offsets on Unicode (`\u2019`, `—`, `₹`, `🚀`), `\r\n` multiline bullets, and repeated phrases; confirmed injected parser invoked exactly once (`parse_count == 1`).
+- **Known limitations / notes:**
+  - `preprocess_text` is tested and ready for Stages 06–11 and will be wired into `POST /api/v1/reviews` during Stage 13 (orchestrator integration) or once downstream stages are ready.
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 
