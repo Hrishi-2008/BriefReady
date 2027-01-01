@@ -22,7 +22,7 @@
 | Method | Path | Stage | Purpose |
 |---|---|---|---|
 | `GET` | `/health` | Stage 02 (active) | Service liveness check (`HealthResponse`). |
-| `POST` | `/api/v1/reviews` | Stage 04 (next) | Submit one approved request (`ReviewRequest`) and return `ReviewResponse` or `ErrorResponse`. |
+| `POST` | `/api/v1/reviews` | Stage 04 (active) | Submit one approved request (`ReviewRequest`) and return `ReviewResponse` or typed `ErrorResponse`. Enforces byte cap (`413`), CORS, safe headers, correlation ID, secret-pattern block (`400`), timeout (`504`), and truthful privacy warning (`status="partial"` until Presidio is installed). |
 
 ---
 

@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 02 commit (`a088903` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 03 commit (`e85db3c` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 03 complete — awaiting user go-ahead for Stage 04.
+- **Active stage:** Stage 04 complete — awaiting user go-ahead for Stage 05.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -32,7 +32,7 @@
 | **01** | Repository reconnaissance and implementation contract | **PASS** | `ARCHITECTURE.md` and `IMPLEMENTATION_STATUS.md` written; full tree & runtime audit completed; git untouched. |
 | **02** | Project scaffold and reproducible environments | **PASS** | `backend/` (`uv.lock`, FastAPI `/health`, pytest, Ruff, Hypothesis) & `frontend/` (`package-lock.json`, React/TS/Vite, ESLint, Prettier, Vitest, RTL, Playwright config) verified; clean lockfile installs, lint, format, tests, build, and live smoke checks passed. |
 | **03** | Domain model and API contracts | **PASS** | Strict immutable Pydantic v2 schemas (`enums`, `source`, `claims`, `decisions`, `review`), `docs/api-contract.md`, and 29 passing pytest/Hypothesis contract tests verified; Ruff clean and JSON/OpenAPI schemas valid. |
-| **04** | Backend API shell, request lifecycle and privacy boundary | Pending | — |
+| **04** | Backend API shell, request lifecycle and privacy boundary | **PASS** | `POST /api/v1/reviews`, `Settings`, allowlisted safe JSON logger, truthful privacy adapter, byte-cap (`413`), CORS, security headers, correlation ID, and safe error handlers verified; 48 tests pass, Ruff clean, live `curl.exe` smoke checks pass. |
 | **05** | NLP preprocessing and source index | Pending | — |
 | **06** | Candidate requirement extraction | Pending | — |
 | **07** | Requirement normalization, duplicates, conflicts and checklist gaps | Pending | — |
@@ -44,6 +44,34 @@
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 04 Completion Report
+
+- **Stage and scope:** Stage 04 — Versioned `POST /api/v1/reviews` boundary, typed `pydantic-settings` config, strict byte-level body limit (`413`), runtime character cap (`413`), origin-restricted CORS (no `*` in production), security headers + sanitized `X-Correlation-ID`, allowlisted JSON logging (zero raw user text/secrets), request timeout (`504`), safe `ErrorResponse` handlers (omitting raw `input`), ephemeral in-memory `ReviewService`, and truthful privacy scanner adapter interface. No NLP, database, or Presidio download added yet.
+- **Changed files:**
+  - `backend/app/core/__init__.py`, `backend/app/core/config.py` (created) — `Settings` (`app_env`, `log_level`, `allowed_origins`, `max_request_chars`, `max_body_bytes`, `request_timeout_seconds`, `privacy_scan_enabled`, `presidio_enabled`).
+  - `backend/app/core/logging.py` (created) — `SAFE_LOG_FIELDS` allowlist + `log_safe_event()`.
+  - `backend/app/privacy/__init__.py`, `backend/app/privacy/adapter.py` (created) — `PrivacyScanner` protocol, `DisabledPrivacyScanner` (`SKIPPED_DISABLED`), and `BasicSecretPatternScanner` (blocks AWS/GitHub/API-key/Bearer/private-key patterns while truthfully reporting `UNAVAILABLE` / `PRIVACY_SCAN_UNAVAILABLE` because Presidio is not installed).
+  - `backend/app/services/__init__.py`, `backend/app/services/review_service.py` (created) — Ephemeral in-memory `ReviewService` with timeout guard, privacy gate, `run_id` generation, and truthful `ProcessingStatus.PARTIAL` when full PII scanning is skipped/unavailable.
+  - `backend/app/api/__init__.py`, `backend/app/api/reviews.py` (created) — `POST /api/v1/reviews` route.
+  - `backend/app/main.py` (updated) — `create_app()` factory, `BodySizeLimitMiddleware`, `CORSMiddleware`, `SecurityHeadersAndCorrelationMiddleware`, and typed exception handlers.
+  - `backend/tests/test_api.py`, `backend/tests/test_privacy_boundary.py` (created) — 19 new API and privacy boundary tests (48 total across suite).
+  - `docs/api-contract.md` (updated) — Marked `POST /api/v1/reviews` active.
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 04 completion.
+- **Dependencies:** None added (reused Stage 02 environment; Stage 03 `app/schemas/` untouched).
+- **Validation commands & results:**
+  - `uv run ruff check .` → `All checks passed!`
+  - `uv run ruff format --check .` → `22 files already formatted`
+  - `uv run python -m pytest -v` → `48 passed, 1 warning` (`StarletteDeprecationWarning` on `httpx`, unchanged).
+  - OpenAPI paths verified: `/health`, `/api/v1/reviews`.
+  - Live `curl.exe` smoke checks run against `uvicorn app.main:app` on `127.0.0.1:8000` (see final response).
+- **Known limitations / privacy honesty:**
+  - **Presidio PII scanner is NOT installed yet** — only high-signal secret-pattern detection runs when `privacy_scan_enabled=True`. Responses truthfully return `status="partial"` with `WarningCode.PRIVACY_SCAN_UNAVAILABLE` (or `PRIVACY_SCAN_SKIPPED` when disabled); never `status="ok"` unless a full PII scanner reports `CLEAN`.
+  - No NLP extraction yet (`claims`, `deliverables`, and `questions` remain empty until Stages 05–11).
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 
