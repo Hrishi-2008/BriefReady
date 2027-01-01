@@ -130,13 +130,25 @@ def _contains_keyword(text_lower: str, keyword: str) -> bool:
 def _collect_excluded_terms(
     claims: tuple[RequirementClaim, ...], evidence_text_by_span: dict[str, str]
 ) -> set[str]:
-    """Gather normalized words from explicitly excluded/negated claims."""
+    """Gather normalized words from explicitly excluded/negated claims.
+
+    When an exclusion uses a pronoun ("Leave it out.") immediately after a
+    single-subject context statement ("We have a shop."), also include the
+    immediately preceding claim's object so checklist suppression works safely.
+    """
     terms: set[str] = set()
-    for claim in claims:
+    pronoun_objects = {"it", "them", "this", "that", "these", "those"}
+    for idx, claim in enumerate(claims):
         if claim.phase == Phase.EXCLUDED or claim.polarity == Polarity.NEGATIVE:
             if claim.object:
-                terms.add(claim.object.lower())
-                terms.update(re.findall(r"[a-z0-9_-]+", claim.object.lower()))
+                obj_lower = claim.object.lower()
+                terms.add(obj_lower)
+                terms.update(re.findall(r"[a-z0-9_-]+", obj_lower))
+                if obj_lower in pronoun_objects and idx > 0:
+                    prev_obj = (claims[idx - 1].object or "").lower()
+                    if prev_obj:
+                        terms.add(prev_obj)
+                        terms.update(re.findall(r"[a-z0-9_-]+", prev_obj))
             for sp_id in claim.evidence_span_ids:
                 quote = evidence_text_by_span.get(sp_id, "").lower()
                 terms.update(re.findall(r"[a-z0-9_-]+", quote))

@@ -8,6 +8,7 @@ from app.schemas import (
     ConflictRecord,
     ConflictStatus,
     ConflictType,
+    OwnerType,
     QuantityOperator,
     QuantityValue,
     RouteUsed,
@@ -115,7 +116,12 @@ def detect_conflicts(
                 same_metric = bool(_unit_or_currency_key(ca.quantity)) and (
                     _unit_or_currency_key(ca.quantity) == _unit_or_currency_key(cb.quantity)
                 )
-                same_scope = ca.owner == cb.owner and ca.phase == cb.phase
+                owners_compatible = (
+                    ca.owner == cb.owner
+                    or ca.owner == OwnerType.UNKNOWN
+                    or cb.owner == OwnerType.UNKNOWN
+                )
+                same_scope = owners_compatible and ca.phase == cb.phase
                 if (same_scope and (_same_subject_and_scope(earlier, later) or same_metric)) and (
                     _quantities_conflict(ca.quantity, cb.quantity)
                 ):

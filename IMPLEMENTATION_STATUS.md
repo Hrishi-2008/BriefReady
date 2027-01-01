@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 09 commit (`1e08a88` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 10 commit (`0993690` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 10 complete — awaiting user go-ahead for Stage 11.
+- **Active stage:** Stage 11 complete — awaiting user go-ahead for Stage 12.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -39,11 +39,35 @@
 | **08** | Selective semantic models and decision routing | **PASS** | Deterministic-first claim router, typed `RoutingPolicy`/outcomes/reason codes, injectable optional `SemanticSimilarityProvider` & `NLIProvider` protocols with truthful unavailable fallbacks (no heavy ML deps installed), pair caps, and 7 new tests verified (`108 passed`, 0 warnings, Ruff clean). |
 | **09** | Ollama local LLM adapter for difficult clauses | **PASS** | Host-only `OllamaLocalRuntime` (loopback/private IP only, `trust_env=False`, no redirects/retries/cloud fallback), single-batch `clause_interpreter.py` with strict JSON + ID + quote checks, `docs/model-runtime.md` (honestly documenting Ollama not installed & `3.39 GB` free RAM), `httpx` promoted to runtime dep, and 12 new tests verified (`120 passed`, 0 warnings, Ruff clean). |
 | **10** | Independent evidence verification and status gates | **PASS** | Independent `provenance.py`, `status_policy.py`, and `verifier.py` modules block altered quotes/offsets/revisions/amounts/operators/owners/polarity/exceptions/conditions/phases/vague dates regardless of model confidence; 100% confirmed evidence coverage enforced; 10 adversarial mutation tests added (`130 passed`, 0 warnings, Ruff clean). |
-| **11** | Deterministic brief, checklist and question assembly | Pending | — |
+| **11** | Deterministic brief, checklist and question assembly | **PASS** | `templates.py`, `deliverables.py`, `prioritization.py`, `questions.py`, and `assembler.py` assemble reproducible `ReviewResponse`s with zero LLM calls; fixed pronoun-exclusion suppression (`missing_decisions.py`) and `UNKNOWN`-owner numeric conflict matching (`conflict_detection.py`); `133 passed`, 0 warnings, Ruff clean. |
 | **12** | Frontend review workspace and editing | Pending | — |
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 11 Completion Report
+
+- **Stage and scope:** Stage 11 — Deterministic assembly of project brief sections, builder-only unconditional deliverables checklist, client responsibilities, exclusions, open decisions, and deduplicated/ranked clarification questions (`P(q) = w_s S + w_c C + w_t T + w_u U`, up to 3 surfaced immediately, 0 allowed). Zero LLM calls.
+- **Changed files:**
+  - `backend/app/brief/__init__.py`, `prioritization.py`, `deliverables.py`, `templates.py`, `questions.py`, `assembler.py` (created).
+  - `backend/app/requirements/missing_decisions.py` (updated) — Resolved immediately preceding object for pronoun-only exclusions (`"We have a shop. Leave it out."`) so irrelevant e-commerce/payment questions stay suppressed.
+  - `backend/app/requirements/conflict_detection.py` (updated) — Allowed numeric conflict matching when either claim has `owner=UNKNOWN` on the same unit/currency and phase (catches `"Build up to five pages. Need at least 8 pages."`).
+  - `backend/tests/brief/__init__.py`, `test_assembly.py` (created) — 3 comprehensive end-to-end golden assembly tests (133 total).
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 11 completion.
+- **Dependencies added:** None.
+- **Validation commands & results:**
+  - `uv run ruff format --check .` → `76 files already formatted`
+  - `uv run ruff check .` → `All checks passed!`
+  - `uv run python -m pytest -q` → `133 passed in 3.77s` (0 warnings).
+- **Golden scenarios verified:**
+  - Combined demo scenario (`"Build up to five pages. We have a shop. Leave it out. Launch ASAP. We will send the photos."`) produces identical JSON across runs, keeps `"up to five pages"` on the single builder deliverable, separates photos to `client_responsibilities`, keeps `"Leave it out."` in `exclusions`, deduplicates launch-date question, and asks zero payment questions.
+  - `"No login except for staff."` stays in `exclusions` (never deliverable); `"Add analytics in phase 2."` stays in `assumptions_for_review` (`INFERRED`); `"Budget is under INR 50,000."` stays verbatim.
+  - Complete request yields `questions == ()`; conflicting request puts blocking conflict first (`is_blocking_conflict=True`, `surface_immediately=True`).
+- **Known limitations / notes:**
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 
