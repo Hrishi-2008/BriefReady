@@ -1,0 +1,75 @@
+import type { ConfirmationStatus, EditorType } from '../types/api.ts';
+import { StatusBadge } from './StatusBadge.tsx';
+
+interface EditableTextItemProps {
+  id: string;
+  value: string;
+  ariaLabel: string;
+  status: ConfirmationStatus;
+  origin: EditorType;
+  quotes: string[];
+  evidenceSpanIds: string[];
+  constraints?: string[];
+  multiline?: boolean;
+  onChange: (nextValue: string) => void;
+  onHighlight: (spanIds: string[]) => void;
+}
+
+export function EditableTextItem({
+  id,
+  value,
+  ariaLabel,
+  status,
+  origin,
+  quotes,
+  evidenceSpanIds,
+  constraints = [],
+  multiline = false,
+  onChange,
+  onHighlight,
+}: EditableTextItemProps) {
+  return (
+    <div className="record-card">
+      <div className="record-card__header">
+        <StatusBadge status={status} origin={origin} />
+        {evidenceSpanIds.length > 0 && (
+          <button type="button" className="link-btn" onClick={() => onHighlight(evidenceSpanIds)}>
+            Highlight quote
+          </button>
+        )}
+      </div>
+
+      {multiline ? (
+        <textarea
+          id={id}
+          aria-label={ariaLabel}
+          className="record-input record-input--area"
+          value={value}
+          rows={2}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <input
+          id={id}
+          type="text"
+          aria-label={ariaLabel}
+          className="record-input"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+
+      {constraints.length > 0 && (
+        <p className="record-constraints">
+          <strong>Constraints:</strong> {constraints.join(' · ')}
+        </p>
+      )}
+
+      {quotes.length > 0 && (
+        <blockquote className="record-quote" aria-label="Original client quote">
+          <span className="record-quote__label">Source quote:</span> “{quotes.join(' ')}”
+        </blockquote>
+      )}
+    </div>
+  );
+}

@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 10 commit (`0993690` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 11 commit (`a1bb6e9` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 11 complete — awaiting user go-ahead for Stage 12.
+- **Active stage:** Stage 12 complete — awaiting user go-ahead for Stage 13.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -40,10 +40,43 @@
 | **09** | Ollama local LLM adapter for difficult clauses | **PASS** | Host-only `OllamaLocalRuntime` (loopback/private IP only, `trust_env=False`, no redirects/retries/cloud fallback), single-batch `clause_interpreter.py` with strict JSON + ID + quote checks, `docs/model-runtime.md` (honestly documenting Ollama not installed & `3.39 GB` free RAM), `httpx` promoted to runtime dep, and 12 new tests verified (`120 passed`, 0 warnings, Ruff clean). |
 | **10** | Independent evidence verification and status gates | **PASS** | Independent `provenance.py`, `status_policy.py`, and `verifier.py` modules block altered quotes/offsets/revisions/amounts/operators/owners/polarity/exceptions/conditions/phases/vague dates regardless of model confidence; 100% confirmed evidence coverage enforced; 10 adversarial mutation tests added (`130 passed`, 0 warnings, Ruff clean). |
 | **11** | Deterministic brief, checklist and question assembly | **PASS** | `templates.py`, `deliverables.py`, `prioritization.py`, `questions.py`, and `assembler.py` assemble reproducible `ReviewResponse`s with zero LLM calls; fixed pronoun-exclusion suppression (`missing_decisions.py`) and `UNKNOWN`-owner numeric conflict matching (`conflict_detection.py`); `133 passed`, 0 warnings, Ruff clean. |
-| **12** | Frontend review workspace and editing | Pending | — |
+| **12** | Frontend review workspace and editing | **PASS** | Strict TS API types, `AbortController` API client, single `reviewReducer` (immutable source, revision bump, stale-response rejection, undo/redo, `freelancer_edit`/`not_client_confirmed`), Unicode-safe `SourceHighlighter` (no `dangerouslySetInnerHTML`), Clipboard fallback, responsive CSS, 8/8 Vitest tests, ESLint/Prettier/build PASS, Playwright specs listed (Chromium download pending for live E2E run). |
 | **13** | End-to-end integration and failure-path hardening | Pending | — |
 | **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 12 Completion Report
+
+- **Stage and scope:** Stage 12 — Responsive React + TypeScript review workspace with immutable approved-text preview, Unicode code-point-safe quote highlighting, single reducer for edits & undo/redo, `freelancer_edit` / `not_client_confirmed` provenance tagging, Clipboard API + selectable textarea fallback, stale-response rejection, cancellation, accessible controls, Vitest tests, and Playwright E2E specs. Zero new runtime/dev dependencies, zero auth/DB/integrations, zero `dangerouslySetInnerHTML`.
+- **Changed files:**
+  - `frontend/src/types/api.ts` (created) — Strict TS mirror of Stage 03 Pydantic contracts.
+  - `frontend/src/api/reviews.ts` (created) — `submitReview` client using `VITE_API_BASE_URL`, `AbortSignal`, and typed `ReviewApiError`.
+  - `frontend/src/state/reviewReducer.ts` (created) — Single reducer managing immutable source, revision ID bumping, stale-response rejection, working copy edits, provenance, undo/redo, highlights, question toggle, and reset.
+  - `frontend/src/utils/clipboard.ts` (created) — Clipboard API + fallback helper and deterministic plain-text export formatters.
+  - `frontend/src/components/StatusBadge.tsx`, `SourceHighlighter.tsx`, `CopyControl.tsx`, `EditableTextItem.tsx` (created).
+  - `frontend/src/features/review/ReviewWorkspace.tsx` (created).
+  - `frontend/src/App.tsx`, `frontend/src/index.css` (updated) — Mounted workspace and responsive accessible styles.
+  - `frontend/src/state/reviewReducer.test.ts`, `frontend/src/features/review/ReviewWorkspace.test.tsx`, `frontend/src/App.test.tsx` (created/updated) — 8 Vitest tests.
+  - `frontend/tests/e2e/review.spec.ts` (created) — Playwright E2E specs for desktop flow & mobile error state.
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 12 completion.
+- **Dependencies added:** None.
+- **Validation commands & results:**
+  - `npm run lint` → PASS (0 errors, 0 warnings).
+  - `npm run format:check` → PASS (`All matched files use Prettier code style!`).
+  - `npm run test -- --run` → PASS (`3 passed`, `8 passed`).
+  - `npm run build` (`tsc -b && vite build`) → PASS (built in `127ms`, bundle `239.12 kB` JS / `6.29 kB` CSS).
+  - `npx playwright test --list` → PASS (3 tests listed across `review.spec.ts` and `smoke.spec.ts`).
+- **Fixes caught during verification:**
+  - Removed unused initial assignment on `parsed` in `api/reviews.ts` (ESLint `no-useless-assignment`).
+  - Narrowed `Confirmed` badge query in tests (`getAllByText`) since both confirmed scope and deliverables render `Confirmed`.
+  - Replaced mutable callback variable with `resolvers` array in `ReviewWorkspace.test.tsx` for strict TypeScript 6 narrowing.
+- **Known limitations / notes:**
+  - Playwright Chromium browser binaries are not yet downloaded locally (`%LOCALAPPDATA%\ms-playwright` absent), so live Chromium execution is deferred until `npx playwright install chromium` is run (Stage 13/15).
+  - Backend `POST /api/v1/reviews` still returns Stage 04 empty scaffold until Stage 13 wires the full pipeline together.
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 
