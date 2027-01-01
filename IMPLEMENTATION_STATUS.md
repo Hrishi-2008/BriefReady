@@ -1,12 +1,12 @@
 # BriefReady Implementation Status
 
-> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 12 commit (`739e888` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
+> **Git status note:** Per explicit user instruction, git is left **untouched** after the Stage 13 commit (`c359bda` on `origin/main`) until the user commands git actions. Both initial specification PDFs remain untouched and untracked.
 
 ---
 
 ## Current State
 
-- **Active stage:** Stage 13 complete — awaiting user go-ahead for Stage 14.
+- **Active stage:** Stage 14 complete — awaiting user go-ahead for Stage 15.
 - **Workspace contents prior to Stage 01:**
   - `BriefReady_Production_Technical_Workflow.pdf` (85,716 bytes, 18 pages)
   - `BriefReady_Antigravity_Stagewise_Implementation_Playbook.pdf` (86,496 bytes, 19 pages)
@@ -42,8 +42,31 @@
 | **11** | Deterministic brief, checklist and question assembly | **PASS** | `templates.py`, `deliverables.py`, `prioritization.py`, `questions.py`, and `assembler.py` assemble reproducible `ReviewResponse`s with zero LLM calls; fixed pronoun-exclusion suppression (`missing_decisions.py`) and `UNKNOWN`-owner numeric conflict matching (`conflict_detection.py`); `133 passed`, 0 warnings, Ruff clean. |
 | **12** | Frontend review workspace and editing | **PASS** | Strict TS API types, `AbortController` API client, single `reviewReducer` (immutable source, revision bump, stale-response rejection, undo/redo, `freelancer_edit`/`not_client_confirmed`), Unicode-safe `SourceHighlighter` (no `dangerouslySetInnerHTML`), Clipboard fallback, responsive CSS, 8/8 Vitest tests, ESLint/Prettier/build PASS, Playwright specs listed (Chromium download pending for live E2E run). |
 | **13** | End-to-end integration and failure-path hardening | **PASS** | `pipeline.py` orchestrates full ordered flow over single spaCy parse; `observability/metrics.py` records safe timings/counts; `ReviewService` runs off-loop via `asyncio.to_thread` with semaphore (`429`) & timeout (`504`); typed `PREPROCESSING_ERROR` & `RESPONSE_SCHEMA_INVALID`; Ollama-off/unavailable fallback verified; `139` backend + `8` frontend tests + live E2E `curl.exe` pass. |
-| **14** | Evaluation benchmark, quality tuning and regression lock | Pending | — |
+| **14** | Evaluation benchmark, quality tuning and regression lock | **PASS** | 48-example dataset (36 `dev` + 12 unseen `holdout`, zero `group_id` leakage), reproducible `runner.py`, `benchmark_results.json`, `docs/evaluation-report.md`, and release-blocker regression suite verified: `0` blockers, `100%` confirmed evidence coverage, `0` forbidden questions, `0` LLM/NLI calls, ~`6.6–9.0 ms` steady-state mean (`145 passed`, Ruff clean). |
 | **15** | Packaging, deployment and final acceptance | Pending | — |
+
+---
+
+## Stage 14 Completion Report
+
+- **Stage and scope:** Stage 14 — Reproducible 48-example benchmark (`36 dev` + `12 holdout`, paraphrase `group_id`s kept together), aggregate metrics runner (no raw text saved), rules-only vs current hybrid comparison, honest finding analysis, `docs/evaluation-report.md`, and release-blocker regression tests.
+- **Changed files:**
+  - `backend/data/evaluation/benchmark_dataset.json` (created) — 48 synthetic labelled examples covering all key NLP, conflict, exclusion, ownership, date, Unicode, and zero-question edge cases.
+  - `backend/data/evaluation/benchmark_results.json` (created) — Aggregate metrics only (no raw text).
+  - `backend/app/evaluation/__init__.py`, `runner.py` (created) — Leakage-checked benchmark runner.
+  - `backend/tests/regression/__init__.py`, `test_release_blockers.py` (created) — 6 regression lock tests covering all release-blocking failure modes + full benchmark gate (145 total).
+  - `docs/evaluation-report.md` (created) — Methodology, honest metrics table, `dev-21` analysis, ML recommendation, and limitations.
+  - `IMPLEMENTATION_STATUS.md` (updated) — Recorded Stage 14 completion.
+- **Dependencies added:** None.
+- **Validation commands & results:**
+  - `uv run python -m app.evaluation.runner` → PASS (`0` release blockers, `1.0` confirmed evidence coverage on both splits, `1.0` constraint/ownership/conflict P&R/question-topic/zero-question accuracy, `0` forbidden questions, `0` NLI/LLM calls, steady-state mean `8.98 ms` / p95 `10.73 ms`, cold start `1,328.36 ms`).
+  - `uv run ruff format . && uv run ruff check .` → `84 files` clean, `All checks passed!`.
+  - `uv run python -m pytest -q` → `145 passed in 4.95s` (0 warnings).
+- **Honest findings / limitations:**
+  - Single non-blocker finding `dev-21` (`"Add payments. No payments."`) flagged `exclusion_miss` because the system safely treated the contested clause as an unresolved polarity conflict rather than a confirmed exclusion.
+  - Dataset is synthetic; live `Ollama`/`NLI`/`Sentence Transformers` comparison was not run because those optional models are not installed locally. Keeping deterministic rules as the MVP default is justified by zero blockers and sub-11 ms p95 latency.
+  - Git repository intentionally left untouched.
+- **Gate decision:** **PASS**.
 
 ---
 
